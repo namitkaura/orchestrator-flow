@@ -1,0 +1,78 @@
+# Proposal: v2.2.0 — Claude Code-Hosted Delegation to Codex
+
+## Problem Statement
+
+The released Claude Code Orchestrator Flow integration already coordinates real `flow-*` agents, user decisions, role handoffs, the shared task log and feature checkpoints. It cannot yet keep the **Claude Code Orchestrator in charge while executing an individual role in Codex**. This forces the user to initiate a separate Codex session and manually reconcile role instructions and results.
+
+The [bidirectional PoC](poc-multi-provider-delegation/poc-multi-provider-delegation-findings.md) proved that a Claude Code host can call a genuine Codex guest through **App Server over stdio JSON-RPC**, receive structured results and progress, steer a turn, resume a thread, run separate guest sessions and make a nested **Claude host → Codex guest → Claude helper** call. It also exposed important gaps: Codex `turn/interrupt` can report interruption while a child command keeps running, guest `auto_review` can silently approve a tool call using the host's prompt as apparent authority, and not all safety warnings reached the PoC host. A successful round trip was not a full Orchestrator Flow role/checkpoint test.
+
+This is a personal, local, same-checkout system. The job is to connect the proven transport to existing role/configuration and recovery machinery, while keeping user approvals and writer safety intact—not to create a second orchestration architecture.
+
+## Proposed Solution
+
+Enable a **Claude Code-hosted Orchestrator** to delegate an accepted Planner, Architect, Coder, Reviewer or existing lead-owned helper assignment to a **Codex guest**, while retaining the Claude host's control of user interaction, accepted feature configuration, task log, workflow stages and log checkpoints.
+
+The [accepted shared heterogeneous delegation contract](shared-heterogeneous-delegation-contract.md) defines common behavior. This proposal defines the **Claude host → Codex guest** native path. Its [companion Codex-hosted proposal](proposal-v2.2.0-codex-hosted-delegation.md) handles the reverse path and the small shared-runtime foundation. Both directions are delivered in **one coordinated v2.2.0 release**.
+
+### 1. Dispatch a real Codex role while preserving the Claude host
+
+The user chooses the top-level Claude model/effort through Claude Code. Keep `capability.platform` as `claude-code`; an assignment's optional provider selects Codex, while omission preserves the existing Claude `Agent`/`flow-*` route. Resolve the accepted Codex model and reasoning effort with native controls, including existing limitations, prospective overrides and intermediate-Reviewer constraints.
+
+Provide the Codex guest with the existing logical invocation identity, branch/baseline, relevant source and artifact versions, approved decisions, role-specific wrapper/schema and applicable assurance/project instructions. **The guest executes its own native Codex role contract** and examines the actual files required for that role. It is a real external delegate; neither the Claude Orchestrator nor a fabricated `flow-*` return may perform the role in its place. Preserve the Claude Orchestrator's metadata-only boundary and central user decision path.
+
+All **four lead roles** are required for v2.2.0. Architect/Reviewer stay read-only. Planner drafts approved-scope specifications under existing document gates. Coder edits only under explicit coding authorization and owns scoped checkpoints. Follow-up reviews, repairs and phased assignments retain their normal identities, approval bases and evidence.
+
+### 2. Integrate the native Codex App Server with bounded, authentic returns
+
+Use a small local client for the PoC-tested `codex app-server` stdio JSON-RPC route: initialize, inspect authorized account and offered models, start/resume threads, start turns with the required schema, and correlate events, replies and completions to **the specific thread, turn and workflow assignment**. Choose a working binary and actual requested model/effort; the PoC's usable PATH CLI is evidence, not a permanent version pin. Do not export copied credentials or silently choose a paid API, substitute model or different provider.
+
+Pass the native Codex role context and schema-constrained output expectations. Capture the **actual Codex role wrapper**, not a host-authored reconstruction or an exit status. Record it through the existing Claude return writer and shared validator. Because a Codex guest has no Claude subagent transcript, the current `claude_log.py record-return --stdin` path is a plausible minimal recording entrypoint; preserve authentic result attribution and all normal workspace/role validation. Avoid routine on-disk duplicate wrappers, new per-provider histories and universal tool auditing.
+
+Keep Planner incremental return/approval boundaries and Coder coordination reports distinct from completed cumulative results. A provider `completed` turn with no genuine applicable wrapper does not advance the workflow. Feed concise progress, warnings, approval requests, guest questions and final outcomes back to the main Claude Orchestrator, rather than raw transcripts. The PoC demonstrated passive progress and `turn/steer`, and used an **experimental** guest question tool. Keep same-turn intervention optional; a supported turn-boundary question/answer route is sufficient. Consequential user instructions continue through existing task-log events.
+
+The host must remain reachable while Codex executes. Use a bounded native background-command completion notice or another small mechanism so completed turns wake the host without repeated blocking or excessive polling.
+
+### 3. Enforce native permissions, helper providers and writer ownership
+
+Set the Codex guest's effective sandbox, approval policy and **approval reviewer** deliberately. The PoC found `auto_review` approving a tool call without the host; its later `approvalsReviewer: "user"` retest routed a denial to the client, but did **not** test acceptance. Route real permission decisions and warnings to the Orchestrator and ultimately the user when authority is needed. Guest approvals, host prompts and inherited settings never create user authorization. Keep already-authorized routine work frictionless. Read-only roles must be restricted by actual tools/permissions, not merely told not to write.
+
+Apply the same optional provider assignment to `helpers` and `exploration_helpers`. A Codex guest can use a permitted helper with the **helper assignment's resolved provider, model and effort**. Under a Claude host, an unspecified helper provider defaults to **Claude Code even if its lead is Codex**. The PoC proved this one nested route at fixture scale; validate it with the actual helper contract and scopes. Keep Orchestrator-coordinated helper work as an existing fallback, not a mandatory hop, and do not introduce per-lead helper profiles or roadmap #4's separate Orchestrator-owned helper category.
+
+Guest Planner/Coder continue to publish artifacts through the ordinary scoped Git checkpoints. Before the Claude Orchestrator takes log/Git ownership, obtain a coherent yield and reconcile real delivery. Native Codex thread/process IDs are temporary execution handles, never the authoritative workflow log.
+
+### 4. Verify command termination before resumption or conflicting work
+
+The PoC and subsequent retests demonstrated that `turn/interrupt` can return `interrupted` while child commands continue, sometimes to successful completion. **Never map interrupted directly to safely paused/stopped.** Before releasing ownership, taking conflicting Git actions or starting a replacement writer, confirm all relevant Codex commands, processes and helpers **have ceased executing**.
+
+Select the least complicated reliable native cleanup. The PoC tested experimental background-terminal termination and stopping an App Server process in limited Windows trials. Experimental cleanup is optional and version-sensitive; an isolated App Server per delegation may simplify safe process termination, provided the affected children can be identified and verified without killing unrelated sessions. If cleanup is uncertain, preserve ownership and follow existing reconciliation/recovery, not a new lifecycle state machine.
+
+Keep an existing Codex thread for coherent follow-up turns when supported. If it disappears, reconstruct the assignment from the **task log, actual Git checkpoints, approvals and accepted scope**, not remembered conversation text. Reconcile uncertain writes/pushes before retries. Do not silently change the provider or spend additional account/API resources because a guest failed.
+
+### 5. Preserve Claude-native behavior and test the integrated direction
+
+Extend Claude's existing dispatch instructions and return handling so a Codex guest is selected only for an accepted Codex assignment. Preserve the native `Agent`, `flow-*`, `SendMessage`, permission mode, transcript-based recording and recovery behavior for native Claude assignments. Consume the **same shared provider-field schema, reducer, and compatible-major version-transition event** implemented once across both integrations by the coordinated workstreams: at startup/resume a newer compatible release updates the log's `workflow_version` with one audited event and normal checkpoint, while an older/incompatible reader refuses mutation. Update Claude's protocol wording for that behavior and for whole-workflow host continuation at coherent role boundaries. No extra version handshake or second log.
+
+Use existing tests and targeted **real native checks in disposable consumer workspaces**, covering:
+
+- Accepted Codex model/effort and matching native role return; ordinary Claude `flow-*` work remains unchanged.
+- Actual external read-only Architect/Reviewer, Planner specification checkpoints and approvals, and authorized Coder edits, coherent yields, cumulative handoffs and artifact deliveries.
+- A Codex lead invoking a **default-to-Claude helper** and explicitly selected helpers, within accepted helper/model/permission boundaries.
+- Correct output attribution including false-success/missing returns, progress and turn continuation, queued versus optional steering, approval refusals, warning forwarding and genuine user escalation.
+- Interrupted Codex command still running: no writer or Git transfer before verified stop; honest recovery from uncertainty or lost session.
+- Coordinated version advancement, shared runtime parity, historical log replay and coherent-boundary host continuation without taking over an active agent on the other host.
+
+Do not run `/orchestrator-flow` in this maintenance repository or use consumer features as unapproved tests. Avoid a generalized provider bus, duplicate provider state/provenance, mandatory duplicate review, automatic account switching, new Orchestrator-owned helper configuration or platform-wide hardening for hypothetical deployments.
+
+## Questions
+
+The intended scope is settled by the shared contract: **all four primary roles and existing helper categories in this direction, within v2.2.0**. App Server protocol details, approved permission handling and verified process cleanup are implementation/design choices, not new product-scope decisions. Surface only a concrete safety, compatibility or authority blocker rather than mandating speculative infrastructure.
+
+## References
+
+- [Accepted shared contract](shared-heterogeneous-delegation-contract.md) — shared provider semantics, authority, version updates and safe-stop guarantee.
+- [Bidirectional PoC findings and Codex CLI retest](poc-multi-provider-delegation/poc-multi-provider-delegation-findings.md) — native App Server events, helper nesting, approvals and interrupt evidence.
+- [Companion Codex-hosted proposal](proposal-v2.2.0-codex-hosted-delegation.md) — opposite direction and shared-runtime coordination.
+- [Claude skill](../../.claude/skills/orchestrator-flow/SKILL.md), [Orchestrator](../../.claude/skills/orchestrator-flow/references/orchestrator.md) and [protocol](../../.claude/skills/orchestrator-flow/references/workflow-protocol.md) — host Agent/return/permission rules.
+- [Claude return writer](../../.claude/skills/orchestrator-flow/scripts/claude_log.py) — normal transcript attribution and available `--stdin` route.
+- [Codex role/skill contracts](../../.codex/skills/orchestrator-flow/SKILL.md), [Codex Orchestrator](../../.codex/skills/orchestrator-flow/references/orchestrator.md) and [shared schema](../../.codex/skills/orchestrator-flow/references/common.schema.json) — guest instructions and existing validation.
+- [Runtime parity tests](../../tests/test_runtime_parity.py), [repository guidance](../../AGENTS.md) and [proposal template](../../templates/proposal-template.md) — co-release and maintenance constraints.
