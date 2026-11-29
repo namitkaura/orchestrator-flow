@@ -62,9 +62,17 @@ The round-trip cost for Coder's many check runs is a reason to start with read-o
 
 **User follow-up: advance the log's version when the host upgrades.** If the host runs a newer workflow release, the log should record that version. The feature can then use the newer release's features, and the log always states the release it is really running under. That also removes the false-warning problem above, because the guest can compare its own `VERSION` directly with the log's.
 
-**My response: agree. This is a good, small improvement.** It belongs on the roadmap as its own change, because it touches the shared runtime and both protocols, not only delegation. Points for whoever implements it:
+**My response: agree. This is a good, small improvement.** **User decision: it is part of this feature**, not a later roadmap item. It touches the shared runtime and both protocols. Points for implementation:
 
-- **Make it a recorded event, not a field edit.** `replay(previous=...)` rejects any change to `workflow_version`, and history is append-only. A small Orchestrator event (from/to version, requestor User or workflow) on the first resume under a newer host keeps the log valid. It also shows when the feature started using newer behavior.
+- **Use an event and update the field.** Top-level fields are the quick-read summary of the log: version, locations and effective configuration. They may change, but every change needs a history event that records it. The log already works this way:
+  - `user-override` updates the effective configuration fields, and replay rejects a log whose fields disagree with override history.
+  - `feature-relocated` updates `feature_dir` and the artifact refs, and replay checks them against relocation history.
+
+  The version update follows the same pattern. A small Orchestrator event records the from and to versions on the first resume under a newer host, and the top-level `workflow_version` is updated with it. Replay derives the current version from history and requires the field to match.
+- **What changes in the runtime:**
+  - `replay(previous=...)` currently treats `workflow_version` as immutable. It should accept a change only together with the new event.
+  - `check_compatibility` should keep reading the top-level field, which now holds the current version.
+  - The event also shows when the feature started using newer behavior.
 - **It generalizes an existing special case.** Relocation already needs a newer reader: `replay` checks for a `feature-relocated` event and requires a 2.1.1 reader. An honest top-level version makes that kind of per-feature reader check unnecessary in future.
 - **Older history keeps its meaning.** Minor releases within major 2 are additive ("Future compatible additions preserve meaning"), and the current reader already validates old entries this way. Once the version is advanced, an older checkout refuses the log before mutation through `check_compatibility`, which is the right outcome.
 - **It answers the draft's open question.** The draft's Compatibility bullet asks whether active v2.1.3 logs can opt in to provider selections or need new logs. With this event, an active log opts in when its version advances to 2.2.0, so mixed assignments don't force a new log.
@@ -170,21 +178,19 @@ The user runs on their own machines. If a stop fails on another OS, it will show
 4. **Interrupted is not stopped.** Confirm the guest has stopped before replacing a writer or taking Git (R2).
 5. **No borrowed authority.** Launch the guest in the role's permission mode, and set its approval reviewer so guest approvals never stand in for the user (R4).
 6. **Stop and progress.** The host stays reachable and can stop a guest. Progress and steering are used where available (R3).
+7. **The log's version tracks the host.** When a newer host resumes a feature, the Orchestrator appends a version-update event and updates the top-level `workflow_version` with it, within major 2 (D2). This is part of this feature.
 
 Decide during implementation, without contract machinery:
 - the helper fallback (D1);
 - the version warning in the guest prompt (D2), comparing against the log once its version tracks the host;
 - the continuation wording fix (D4);
 - read-only roles first, which the evidence supports.
-
-Separate roadmap improvement, proposed by the user in follow-up: advance the log's `workflow_version` through a recorded event when a newer host resumes a feature, within major 2 (D2).
-
 ## Severity changes
 
 | Item | First pass | Final |
 | --- | --- | --- |
 | D1 guest helpers | High | Low, decide during implementation |
-| D2 version compatibility | High | Low, warning only; version-advance event proposed |
+| D2 version compatibility | High | Low, warning only; the version-update event is in scope for this feature |
 | D3 native-delegation clause | Medium | Low |
 | D4 continuation wording | Medium | Low |
 | R1 return attribution | Medium | Low, narrowed |
