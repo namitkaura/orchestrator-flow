@@ -8,7 +8,7 @@ The [completed bidirectional PoC](poc-multi-provider-delegation/poc-multi-provid
 
 **Why define a common contract first?** These are two independently maintained native integrations acting on **one workflow**. If they interpret provider settings, authorization, accepted results, cancellation or recovery differently, one Orchestrator could advance a stage that the other considers incomplete—or trust an external agent more than the user authorized. A clear, shared understanding prevents those mismatches and gives both environments the same behavioral target, while allowing them to use their own supported transports.
 
-**Equally important: do not redesign what already works.** Most of the necessary workflow contracts may already exist. The goal is to determine **what actually needs to change**, explain why each addition is needed, and leave everything else alone. A short contract with few or even no substantive changes is a valid result if supported by the code and PoC evidence.
+**Equally important: do not redesign what already works.** This is a personal, locally installed workflow, not a commercial or enterprise orchestration service. The goal is more correct autonomous work with less user attention—not protection against every hypothetical failure. Prioritize preventing silent, consequential or hard-to-reverse errors; let existing agents and recovery paths handle ordinary, visible hiccups. Most workflow contracts may already suffice. Identify **what actually needs to change**, explain why, and leave everything else alone. A short contract with few or even no substantive changes is a valid result if supported by the code and PoC evidence.
 
 ## Proposed Solution
 
@@ -17,6 +17,15 @@ Inspect the **existing Codex and Claude Code implementations** and write the sma
 `.docs/v2.2.0/shared-heterogeneous-delegation-contract.md`
 
 This document describes **common behavior and invariants**, not a replacement for canonical schemas, a new workflow-state engine or an implementation of either provider's transport. The contract must be sufficiently clear that both native integrations can conform to it **without being forced into identical technical mechanisms**.
+
+**User-settled operating context and directions:** Apply these as the design baseline, distinct from another reviewer's recommendations about *how* to implement them:
+
+- **One installation, coordinated changes.** The Codex and Claude Code integrations are symlinked into the same local checkout and use the same root workflow `VERSION`. Keep the mandated shared runtime/schema files byte-identical and native contracts behaviorally aligned for each release. Don't design routine per-delegation version negotiation, split-installation management or extra launch gates for a deployment arrangement the user does not have. A genuine unexpected incompatibility must still be reported truthfully.
+- **Truthful version on upgrade.** When an existing feature resumes under a newer Orchestrator Flow release, its top-level task-log `workflow_version` should advance to the release actually running, **within the supported major version**, with an auditable history of the change. This is an agreed feature requirement, not merely a reviewer suggestion. Inspect current immutability/replay/version checks and determine the smallest coherent implementation; **the exact event shape and migration mechanics have not been approved**. Don't silently rewrite historical entries or assume compatibility without evidence.
+- **User decisions already flow through the Orchestrator.** Consequential user redirections and authorizations are handled by the Orchestrator through existing task-log events. Preserve host responsiveness and meaningful progress where supported, but do not add parallel progress/steering state or require unsupported same-turn messaging. Routine status and stop requests need no new workflow event.
+- **Two firm safety boundaries.** A provider's `interrupted` status does **not** release assignment/Git ownership until relevant guest commands and helpers are verified stopped or safely contained. An external guest's native approval, inherited tool permissions or host-written prompt can **never** substitute for the user's actual authorization. Use scoped permissions without turning already-authorized routine work into repeated user gates.
+
+These directions describe **desired behavior**; don't mistake an agent's proposed technical mechanism or a first-pass review severity rating for a user decision.
 
 ### 1. Establish the existing baseline and the actual gaps
 
@@ -37,10 +46,10 @@ Assess these concerns as **coverage questions**, not a mandate to add a separate
 
 - **Assignment and settings:** Can the existing role configuration represent which provider executes a particular role and its requested model/effort while preserving defaults, override authority and normal same-host behavior? The **user** selects the top-level host and its model/effort; the host agent cannot set those UI choices itself.
 - **Role context and acceptance:** Can an external agent receive the same authoritative role instructions, relevant artifacts and accepted decisions as a native agent, and return something the existing workflow can validate? A valid JSON response or completed provider turn must **not** by itself mean the actual role work was completed.
-- **Approval and authority:** Can the existing gates ensure an external agent or nested helper has **no more authority** than the role and user allowed? Read-only roles must remain read-only; write-owning roles must preserve user coding approval and the existing single-writer Git/checkpoint discipline. A guest must not silently turn its own approval into user authorization.
+- **Approval and authority:** Can the existing gates ensure an external agent or nested helper has **no more authority** than the role and user allowed? Read-only roles must remain read-only; Planner's authorized specification drafting/edits follow existing document approval gates, while Coder's implementation requires separate coding authorization. Preserve the existing single-writer Git/checkpoint discipline. A guest must not silently turn its own approval into user authorization.
 - **Progress, stop and continuation:** What does it mean for an assignment to be running, answered, blocked, interrupted, safely stopped or resumable irrespective of provider? **A turn-level interrupt is not proof that underlying commands have stopped**, as the PoC demonstrated. Define the observable safety outcome without mandating a particular provider's cleanup API.
 - **Failures and recovery:** How should a missing provider, unsupported model, denied permission, incomplete/false-success return, lost guest session or uncertain background operation affect the **existing authoritative workflow state**? Do not invent successful agent returns, new approval records or automatic paid-API fallbacks to hide uncertainty.
-- **Compatibility:** Can the required changes be additive under the current v2 configuration/return semantics? Inspect the actual schemas and current behavior before concluding that v2.2.0 is compatible. Preserve the existing ability to run entirely within one provider and to continue a full workflow on the other host.
+- **Compatibility:** Can the required changes, including the **user-approved workflow-version advancement on resume**, be supported under the actual v2 configuration, event/replay and return semantics? Inspect the schemas, tests and real behavior before concluding that v2.2.0 is compatible. Preserve same-provider execution; reconcile the existing cross-host continuation documentation against actual supported coherent-boundary behavior, without promising takeover of a still-running agent.
 
 For **every proposed new requirement**, briefly explain its purpose: what mismatch, error or unsafe behavior it prevents and why an existing rule is insufficient. Cite the relevant source or PoC observation. Keep the distinction between observed facts, judgments and unresolved decisions explicit.
 
@@ -59,7 +68,7 @@ The work is complete when the draft makes it clear **what existing behavior is r
 
 ## Questions
 
-Drafting the shared contract does **not** require a new product decision up front. Record any material decisions revealed by the audit rather than silently selecting them. In particular, **which roles will ship first** (read-only Architect/Reviewer versus also write-owning Planner/Coder), genuine compatibility implications and unsupported native lifecycle guarantees remain open until there is evidence and user direction.
+Drafting the shared contract does **not** require a new product decision up front. **Version advancement on resume and the safety/authority directions above are already user decisions**; don't reopen them as though they were merely review suggestions. Record genuine remaining choices rather than silently selecting them. In particular, **which roles will ship first** (read-only Architect/Reviewer versus also write-owning Planner/Coder), the specific auditable/version-compatible implementation mechanics, and unsupported native lifecycle guarantees remain open until there is evidence and user direction.
 
 The output of this task is a **shared-contract draft**, not authorization to implement anything.
 
