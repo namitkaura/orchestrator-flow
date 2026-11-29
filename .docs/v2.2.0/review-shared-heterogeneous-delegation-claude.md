@@ -172,7 +172,7 @@ The user runs on their own machines. If a stop fails on another OS, it will show
 
 ## What the contract actually needs (minimum list)
 
-1. **Provider on the assignment.** An optional per-assignment provider, defaulting to the active platform (draft §1). The encoding remains the draft's open decision. With the version-advance event (D2), active v2.1.3 logs opt in by advancing to 2.2.0. Any schema change goes into the byte-identical parity set for both integrations.
+1. **Provider on the assignment.** An optional per-assignment provider, defaulting to the active platform (draft §1). The encoding remains the draft's open decision. With the version-update event (D2), active v2.1.3 logs opt in by advancing to 2.2.0. Any schema change goes into the byte-identical parity set for both integrations.
 2. **Guest counts as delegation.** One sentence amending the native-delegation clause (D3).
 3. **Return attribution.** Record the guest's own wrapper from the matching turn, unretyped. Existing validation does the rest (R1).
 4. **Interrupted is not stopped.** Confirm the guest has stopped before replacing a writer or taking Git (R2).
