@@ -1,37 +1,83 @@
-# Handoff: Orchestrator Flow v2.2.0
+# Orchestrator Flow — Planning Continuity Handoff
 
-Start the next release here. It is v2.2.0 unless the task-log schema changes in a non-backwards-compatible way. In that case it becomes v3.0.0, and this folder and file are renamed during planning.
+**Continuity consolidated November 29, 2026.** This is a durable, **release-independent** handoff for continuing Orchestrator Flow planning in a new ChatGPT conversation. The companion [future-improvements roadmap](../future-improvements/roadmap.md) is authoritative for the **eleven current improvement definitions, priorities, cross-improvement relationships, open design questions and release options**. The handoff records the **released workflow baseline, key rationale, experiments, historical lessons and links**; do not create a second competing backlog here.
 
-This file carries forward what a new thread needs: why v2 exists, the settled workflow behavior, v2.1.0's Claude Code decisions and the implementation boundaries. The candidate items follow. They were found or deferred while releasing v2.1.0, or carried forward from v2.0.0, and the evidence behind the v2.1.0 ones is in the [v2.1.0 native-test summary](../v2.1.0/native-test-summary.md). The last sections hold test-kit intent, lessons for running the next release, and the Claude Code platform facts verified during v2.1.0.
+## 0. New-thread re-entry and working agreements
 
-## Start here
+1. **Read both complete sources, in this order:** this handoff at `namitkaura/orchestrator-flow/.docs/handoffs/orchestrator-flow-planning.md`, then the [roadmap](../future-improvements/roadmap.md). Fetch the **current `main` branch**, in bounded line-range chunks where necessary; never assume one long connector response is complete. Follow the linked source contracts or historical proposals only when needed for a particular question.
+2. **Current released baseline:** `v2.1.3` on `main`, tagged squash commit `038f5ebfea56cc4ce7ac3a6b13ba16b4d455a022`. Existing Codex and Claude Code integrations already permit **whole-workflow provider continuation**. #11's individual heterogeneous role delegation is still a research/planning candidate. #3's exact external Git acknowledgment is shipped; #2's native stage re-entry remains future work.
+3. **Current planning point:** Further Music Analyzer research/F02 is paused while the user prioritizes Orchestrator Flow. The next intended investigation is an **authorized feasibility PoC** for #11, with the potential branch name `poc-multi-provider-delegation`; no PoC architecture, provider selection, release allocation, implementation or spend has yet been approved. The previous 11-improvement mega-release concept is superseded by **incremental version-scoped deliveries** after feasibility evidence. v2.2.0 remains provisional; v2.3.0/v2.4.0+ or v3.0.0 may be appropriate.
+4. **Development method:** Maintain Orchestrator Flow using direct Codex/Claude implementation and independent ChatGPT review, **not by running Orchestrator Flow on itself**. Current working project source is the connected GitHub repository. Feature/release work needs explicit approval; no file here authorizes modifying Music Analyzer, running experiments, upgrading subscriptions, installing providers, or taking irreversible external actions.
+5. **Documents and preservation:** `.docs/future-improvements/roadmap.md` holds cross-release decisions; this handoff holds continuity and historical/technical context; `.docs/v2.2.0/` is reserved for focused release-specific proposals after scope agreement. **Revise existing sections** as decisions emerge; don't append unrelated dated sections or replicate entire proposals. Before removing detail, check that its rationale, provenance and open issues remain in the appropriate source. Leave immutable historical task logs and completed release proposals intact.
+6. **Governing principle:** Optimize meaningful, correctly implemented and independently verified work per unit of **user attention**. The event log's two purposes are **safe resumption** and **useful human audit**. Verification of actual work and independent judgment matter more than workflow ceremony; higher autonomy must honor real scope, approvals, scientific evidence, budgets and ownership.
+7. **Private data boundary:** Keep subscription identities, account tiers/prices, remaining usage allocations, renewal/reset dates and credentials **out of committed repository documents**. The roadmap may discuss public provider capabilities and public usage policy, but account-specific constraints belong to private conversation context.
 
-- **State:** v2.1.0 was completed on `v2.1.0-claude-code-integration`. Recheck whether it has since been merged into `main` and tagged; don't assume either.
-- **Reading:** this file is the only required reading. [AGENTS.md](../../AGENTS.md), which holds the maintenance rules, loads automatically in Codex and Claude Code sessions in this checkout. Everything else is for when a topic needs it: the source map at the end points to the contracts, scripts and history. The proposals, the v2.1.0 handoff and the native-test summary hold rationale, history and evidence; what they settled is summarized here.
-- **Status of the items:** they are candidates for the next proposal, not an approved backlog. Settled v2 and v2.1.0 decisions aren't reopened without a concrete reason.
+**Required preservation of settled gate decisions:** See roadmap #7/#9/#10. In particular, Guided requests user direction before Coder-initiated Planner escalation, Delegated autonomously replans/reviews but requires renewed coding authorization, Proactive can resume within scope, and Standard's initial adversarial scrutiny differs from focused follow-ups and Maximum comprehensive repeats. The user specifically asked to avoid losing these nuances when condensing handoffs.
 
-## Why v2 exists
+## 1. Principles and motivation
+
+### Why v2 was created
 
 The motivating example was the user's FEC bot: a private repository, running from the user's laptop, serving roughly a dozen active users on one private Discord server. An API-provider migration worked very well, but the workflow spent approximately two and a half usage allocations hardening it. Repeated Architect and Reviewer passes kept reopening the whole specification or implementation and discovering increasingly minor improvements.
 
 That outcome was too expensive for the project's consequences. Small, recoverable bugs would have been acceptable. The purpose of v2 was to match the cost of planning, implementation, and assurance to the work, while preserving deliberate engineering and useful recovery.
 
-The governing instruction is **“perfection is the enemy of good.”** It applies to this workflow and its maintenance just as much as to the projects it produces.
+The governing instruction is **“perfection is the enemy of good.”** It applies to this workflow and its maintenance just as much as to the projects it produces. **November 21 refinement:** the event log exists for resumption and human audit, while the *actual work* deserves substantive verification. Workflow bookkeeping should be the minimum needed for those two objectives, never an end in itself.
 
 - Optimize the ordinary successful path. Resumption is important but exceptional; extra bounded reconstruction during recovery can be preferable to permanent bookkeeping on every successful operation.
 - Preserve enough information for the next agent and a future resume. A perfect process audit is not a deliverable.
-- The user is often available to resolve an unusual situation. Do not build a transaction framework, watchdog, permission ledger, migration system, or elaborate recovery protocol merely to remove every possible question.
+- **Historical assumption:** the user may be available for unusual decisions but may also be **absent for hours** while agents wait. Do not rely on immediate user attention for routine work or build a transaction framework, watchdog, permission ledger, migration system or elaborate recovery protocol to eliminate every hypothetical question. Favor autonomous diagnosis/repair; stop for genuine decisions or unsafe state.
 - Classify findings by actual project consequences and agreed assurance. Technical complexity alone does not make a private project mission-critical.
 - Maximum preserves meaningful rigorous review. It does not justify useless diagrams, duplicate reports, polishing loops for nits, or administrative ceremony.
 - Simpler process does not mean vague planning. The user has seen weaker Coders produce incoherent work when too much design is left implicit. Concrete requirements, design, task targets, dependencies, and test expectations remain valuable.
 
 The user prioritizes Codex and Claude Code. GitHub Copilot and Cursor should eventually remain usable and behaviorally consistent, but their updates need their own proposal.
 
-## Settled v2 workflow behavior
+### Stronger frontier models and scarce user attention
+
+This is the user's **overriding optimization goal**, not a separate subsystem or functionality already shipped in v2.1.3.
+
+#### Models and initial workflow assumptions have changed
+
+Orchestrator Flow was first designed roughly a year before this conversation, using much older models. At that time, relatively unreliable planning, uncertain recovery, missed implementation details and weak judgment made many explicit approval steps, rigid transitions and mechanical safety checks seem worthwhile. **The user now has substantially greater trust in current frontier-model results than even six months ago**, let alone at the workflow's inception. This is a user observation and change in working assumptions, **not a claim that any model is infallible**.
+
+Modern agents can better plan from rich proposals, reason through consequential choices, investigate ambiguous evidence, fix routine bugs, seek independent review and reconstruct the current state from a readable, meaningful history. **An old control designed to compensate for weak models can now actively prevent stronger models from using their capabilities.** When considering each legacy event, validation or user gate, ask: *Would we design this constraint today, for the user's actual projects and current model capabilities?* Do not preserve it solely because it existed in older versions.
+
+This does **not** invalidate the user's emphasis on substantive reviews. They may assign **Coder a weaker model than Planner or Architect**, so excellent task specification, complete design contracts and independent review of **actual implementation against the actual specification** remain vital. Never infer that code is correct just because the plan is detailed or the Coder claims compliance. Model improvements support **more autonomy in how rigorous review gets done**, not abandonment of quality, evidence or scientific validity.
+
+#### The priority is meaningful work per unit of user attention
+
+**The central objective is to keep the user from becoming the throughput bottleneck** and enable substantially more useful work to be accomplished autonomously. The user often does not watch the Orchestrator continuously; a routine clarification or five-minute engineering fix may leave a feature idle for hours. A bit more agent execution time spent investigating, comparing options, repairing, testing or consulting another agent is usually a better tradeoff than requiring the user's immediate involvement. **Optimize for meaningful, correctly implemented and independently verified work per unit of user attention**, not minimum model runtime or maximum procedural controls.
+
+User involvement should be **exceptional and high-value**. Ideally the user supplies a sufficiently bounded objective, works on something else, then returns to substantial completed and independently reviewed work, a clear record of what happened and only genuinely necessary decisions. An agent encountering uncertainty does **not automatically require the user to resolve it**. First investigate, obtain relevant evidence, use an appropriate helper or lead role, compare alternatives, make a justified decision **within the delegated objective and limits**, verify it, and continue.
+
+Escalate when the user's own judgment or new authority is truly needed: substantive goals or scope outside the proposal, closely contested alternatives under **Delegated** rather than **Proactive**, explicitly reserved scientific/method-selection decisions, new external/private access, higher budgets or human effort, consequential irreversible actions, or state too uncertain to resume safely. Routine debugging, safe in-scope recovery and ordinary design choices should not become approval ceremonies. An explicit prohibition or scientific integrity constraint cannot be ignored under the banner of autonomy.
+
+This reinforces the separately documented **Guided / Delegated (default) / Proactive** candidate in item 7: Guided for deliberate user participation; Delegated to consolidate most planning into an Architect-reviewed specification gate and final acceptance; Proactive to complete planning, implementation, independent review, verification and safe recovery with **final user acceptance as its only routine gate**, while still honoring reserved choices. These levels are **proposed**, not implemented v2.1.3 behavior, and release inclusion remains undecided.
+
+#### Verify the work; minimize workflow ceremony
+
+The event log has **exactly two legitimate underlying purposes**: **reliable resumption after interruption/context loss** and **useful human-readable audit**. It must retain enough genuine information to know what happened, what was completed, actual approvals and constraints, unresolved issues, active ownership and next action. Original role output matters because it serves those purposes; it is not a separate justification for infinite bookkeeping.
+
+**Rigorous verification applies to the actual work**—concrete requirements, implementation, tests, independent Architect/Reviewer evaluation and trustworthy scientific findings. **Workflow mechanics need only as much rigor as materially serves resumption and human audit**. Reconcile safely repairable bookkeeping issues rather than halting for process purity. An administrative check that consumes hours of user attention while protecting no real work, recovery or audit requirement is a design defect. Conversely, an actual failing check, unknown scientific state or user-reserved consequential decision can appropriately block dependent work.
+
+Evaluate each proposed or existing control using three questions:
+
+1. What **concrete, consequential risk to the actual work, safe resumption or meaningful audit** does this prevent?
+2. Must it stop or involve the user, or can the agent **investigate, reconcile, repair and continue independently**?
+3. Does its practical benefit justify the **complexity, time and user attention** consumed, given the risk level of these mostly personal projects and stronger models?
+
+If not, remove or simplify the safeguard. Avoid turning this principle into another subsystem, another durable checklist or an extra approval gate. Version 2.1.3 demonstrates the desired pattern: generalize an actually failing case with a small existing-mechanism extension, retain real identity and authority, and do not add speculative content-forensics, review-staleness detectors or a new provenance database.
+
+## 2. Released workflow baseline and native integration boundaries
+
+This describes what **v2.1.3 actually does**, including its older five approval gates and *current* Assurance definitions. Planned Autonomy, correction and **review-fidelity changes in the [roadmap](../future-improvements/roadmap.md) (especially #10)** do **not** retroactively become released obligations or silently rewrite active feature logs, review evidence or user authorizations.
+
+### v2 roles, state and approval contracts
 
 This carries forward section 3 of the v2.1.0 handoff, updated for v2.1.0. The runtime contracts and schemas remain the exact field and event definitions; do not create a second competing schema from this summary.
 
-### Roles, ownership, and user gates
+#### Roles, ownership, and user gates
 
 The pipeline remains **Planner → Architect → Coder → Reviewer**, coordinated by Orchestrator. Lower assurance does not bypass a lead role or a required document. Direct standalone role use remains supported with its own supplied context; it must not invent orchestrated approvals.
 
@@ -50,9 +96,11 @@ Requirements must be approved before dependent design, design before dependent t
 
 Questions from delegated roles pass through Orchestrator. Use real native role delegation; do not quietly simulate the roles in the Orchestrator's own context. A platform limitation needs an explicit design/user decision, not an invisible loss of separation.
 
-### Capability and assurance are different settings
+#### Capability and assurance are different settings
 
 **Capability** selects model and reasoning/effort for each of Planner, Architect, Coder, Reviewer, and helpers. Since v2.1.0, the shared schema accepts an optional `exploration_helpers` assignment for exploration and research helpers, leaving `helpers` for test and check execution; Claude Code uses it, and Codex keeps one `helpers` assignment for now. Different role assignments are intentional: a stronger reviewer than producer is valid. **Assurance** selects the feature's process/review standard and is shared across the lead roles, apart from the explicitly defined intermediate phase reviews.
+
+**v2.1.3 single-host limitation:** `capability.platform` identifies the feature's active platform while each role specifies only model and effort within that host; whole-workflow platform changes do not provide mixed individual-role delegation (future #11).
 
 Consumer-root `.orchestrator-flow.json` contains `assurance_level` and `capability_defaults`, with maps for configured platforms. It does not belong in `AGENTS.md`, because those project instructions may also be used without Orchestrator Flow.
 
@@ -66,7 +114,7 @@ Do not restore the rejected dispatch-provenance design: no `role-dispatch-starte
 
 The user prefers cheaper suitable helpers, such as Luna in Codex, rather than routinely using Sol for them. This is a cost preference, not a fixed cross-platform model mapping. Some live tests intentionally used different assignments to verify that accepted choices stuck. Do not copy their test settings as universal runtime defaults.
 
-### Assurance, findings, and when to stop
+#### Assurance, findings, and when to stop
 
 Initial Architect and Reviewer coverage includes the entire relevant specification/implementation at **every** assurance. Assurance changes depth, classification, evidence expectations, and follow-up scope; it does not permit conveniently omitting a file or document.
 
@@ -86,7 +134,7 @@ The built-in `review_disposition_policy` is `spec_user_code_auto`: user disposit
 
 An assurance increase may require additional review work before the affected gate, including when a lower-assurance initial review was already running. Capability changes alone do not create that gap. Reuse sufficient applicable evidence: unchanged Maximum work remains applicable after Maximum → Standard → Maximum. Do not infer insufficiency solely from the last override or add a new full review merely because the agent context changed.
 
-### Deliberate planning and Red/Green remain mandatory
+#### Deliberate planning and Red/Green remain mandatory
 
 The user explicitly rejected combining implementation and tests into loosely defined work to save planning cost. Preserve separate Red and Green stages at every assurance. Scale the depth of tests and review instead: Basic can cover intended use and obvious edge cases without exhaustively defending every remote possibility.
 
@@ -100,7 +148,7 @@ Coder delegates execution of applicable tests, lint/type checks, builds, and pla
 
 Diagrams are useful only when they clarify something. They are not mandatory even at Maximum.
 
-### Documents, versions, and handoffs
+#### Documents, versions, and handoffs
 
 Consumer feature artifacts normally live together under `.docs/specs/{feature}/`. The user's intended use places the completed proposal/bug-report input beside its task log and specifications. Repository-maintenance documents such as proposals and this handoff belong in repository-level `.docs/` folders, not artificial consumer spec folders.
 
@@ -119,7 +167,7 @@ Record actual complete native JSON, not a pointer/status object or a rewritten s
 
 Normal operation creates **no temporary wrapper files or snapshots**. A concrete tool/recovery need can justify a temporary file, removed after safe recording/recovery; it must not become committed spec-folder debris. Each platform's recorder accepts the actual return once, derives metadata, and validates and reads back internally. Codex uses the shared validator's `record-handoff` command; Claude Code uses `claude_log.py record-return`, which reads the return from the subagent's transcript. The Codex recorder fixed a demonstrated Windows Unicode corruption problem without making the agent prove every transport step. Preserve explicit UTF-8 handling when adapting this behavior.
 
-### Git ownership, checkpoints, and final acceptance
+#### Git ownership, checkpoints, and final acceptance
 
 The user supplies a feature name, which may contain a version or just a description. An explicit branch selection wins; otherwise use the feature name, usually matching the spec directory. Never add a `claude/`, `codex/` or other prefix, or an invented product version. Validate the name and obtain direction for a conflict. Record the integration branch, remote, and baseline.
 
@@ -141,7 +189,7 @@ On resume, Orchestrator examines the log, native ownership/output, branch/baseli
 
 After Reviewer acceptance, obtain the user's explicit final feature acceptance, record/deliver completion, and generate one meaningful conventional squash-commit message describing the complete change against the integration baseline. A request for a commit message is not acceptance. **The user manually merges; neither Orchestrator nor any other agent does it.** Maintenance commits/branches/pushes in this source repository require separate user authorization.
 
-### Exceptional implementation phases
+#### Exceptional implementation phases
 
 Phases were accepted only for unusually large features whose Coder context genuinely needs to be split. Task count or multiple checkpoint groups is not sufficient justification; no fixed threshold was agreed. Even the substantial FEC bot migration was thought unlikely to need them.
 
@@ -151,7 +199,7 @@ Intermediate Reviewer capability retains the full Reviewer model and uses the ag
 
 Claude Code's per-call efforts can express this mapping; native phase execution remains untested on both platforms. Do not silently substitute a guessed equivalent, and do not make phase infrastructure part of every ordinary feature.
 
-### Versions and compatibility
+#### Versions and compatibility
 
 Workflow semantic versioning is separate from integer template versions, per-document content versions, and a consumer product's version. Both reusable input templates currently have template version 2; completed proposals remove the template-version line and authoring guidance.
 
@@ -159,9 +207,9 @@ The initial v2.0.0 deliberately does not migrate pre-v2 or missing-version logs.
 
 **Future patch/minor readers must keep supported older logs valid and usable.** A v2.0.0 or v2.1.0 log should keep working under v2.2.0 without inventing prior user decisions. Compatible additions need documented reasonable defaults when absent. Old readers need not understand new logs. Incompatible structural/semantic changes require a major-version decision and an explicit migration-or-breaking-change discussion.
 
-v2.1.0 added Claude Code without breaking 2.0.0 logs (see "Settled in v2.1.0"). The next release is v2.2.0 unless it changes the log schema incompatibly; then it becomes v3.0.0 and needs that discussion. A canonical VERSION bump reaches both integrations through their symlinks, so compatibility matters even when a change is platform-specific.
+v2.1.0 added Claude Code without breaking 2.0.0 logs (see "Settled in v2.1.0"); v2.1.1 added nested placement and authorized relocation, and v2.1.2 added narrowly authorized external specification-input commits while preserving existing log formats. The next release is **provisionally** v2.2.0. Incompatible published log structures **or workflow/approval semantics** can warrant v3.0.0 and an explicit compatibility decision; the number of improvements alone does not. A canonical VERSION bump reaches both integrations through their symlinks, so compatibility matters even when a change is platform-specific.
 
-## Settled in v2.1.0: the Claude Code integration
+### Claude Code integration — settled in v2.1.0
 
 The [v2.1.0 proposal](../v2.1.0/proposal-orchestrator-flow-v2.1.0.md) records the reasoning; these are its decisions as implemented. Like the v2 behavior above, they aren't reopened without a concrete reason.
 
@@ -201,7 +249,7 @@ The [v2.1.0 proposal](../v2.1.0/proposal-orchestrator-flow-v2.1.0.md) records th
   - no migration of pre-v2 Claude logs
   - Windows not yet covered (item 11)
 
-## Implementation boundaries
+### Native integration and maintenance boundaries
 
 The first v2 implementation attempted to make other platforms load shared files from the Codex integration and gutted much of their substantive native guidance. The user rejected this. Those platform folders were restored, and v2.0.0 was intentionally completed for Codex only. v2.1.0 then added Claude Code with its own native contracts and runtime copy.
 
@@ -217,17 +265,21 @@ Preserve these boundaries:
 - README explains what the repository provides and how to use it. Do not narrate “part-2 corrections,” plans, revision tracking, or implementation minutiae in operational guidance. Do not add release-folder READMEs or validation-report documents merely for ceremony.
 - Retain meaningful behavioral, schema, and actual linked-resource tests. Export/materialization tests, extra symlink-creation/clone exercises requiring special privileges, broad distribution infrastructure, and wording-only tests were rejected or removed. Tests that validate literal instructions do not establish native agent compliance.
 
-## Before the next release
+## 3. Deferred engineering and native-testing context
+
+These are preserved for future selection, **not automatically in scope**. Use proportional real native tests instead of expanding every fix into a full matrix.
+
+### Older native-test follow-ups and unselected engineering backlog
 
 1. **Watch the next real Codex run.** v2.1.0 changed two parts of the shared runtime:
    - the optional `exploration_helpers` assignment
    - checkpoint journals scoped to the current run (`run_attempts` in `checkpoint_state.py`)
 
-   Only the development suite exercised these on Codex. The decision was not to run a separate Codex test before release, because the next release will be validated anyway. If either change misbehaves in a real Codex run first, ship a v2.1.1 fix.
+   Only the development suite exercised these on Codex. The decision was not to run a separate Codex test before release, because the next release will be validated anyway. If either change misbehaves in a real Codex run, consider a focused patch; the original v2.1.1 target was historical.
 
-   v2.1.0 also moved the Codex live kit to `tests/live/codex/`, with its inputs shared in `tests/live/common/proposals/`. Its master now finds the source checkout three levels above the kit, and the next Codex run of the kit will be the first real use of that discovery. If it fails, fix it in v2.1.1 too.
+   v2.1.0 also moved the Codex live kit to `tests/live/codex/`, with its inputs shared in `tests/live/common/proposals/`. Its master now finds the source checkout three levels above the kit, and the next Codex run of the kit will be the first real use of that discovery. If it fails, consider a focused harness fix.
 
-## Workflow and contracts
+### Workflow and contracts
 
 2. **Shapes of Orchestrator's own log entries.** In the first native run, Orchestrator couldn't find an example of what to pass to `claude_log.py append-entry` for its own events.
    - It read the references with `cat` and ran 11 inline Python scripts against `common.schema.json` and `task_log_schema.json` to learn each event's `details`.
@@ -239,16 +291,16 @@ Preserve these boundaries:
    The checkpoint helper has a related gap. Neither recovery contract names `checkpoint_state.py attempt --authorization-event <event-id>`, which an authorized push retry needs. Without it, the helper refuses with "Previous delivery failed/is uncertain; obtain recovery direction", which could send Orchestrator back to the user for an authorization it already has. `failure`'s required flags are likewise documented only by `--help`. Until the v2.1.0 README cleanup, the README held the only list of these flags.
 3. **Prompts in acceptEdits mode.** The same `cat` reads and inline scripts match none of the documented allow rules, so in acceptEdits mode each one would prompt; auto mode was unaffected. Item 2 should remove most of them. The contracts could also steer Orchestrator to the Read tool, which the README's `Read` rules already cover.
 
-## Claude transcript recorder (`claude_log.py`)
+### Claude transcript recorder (`claude_log.py`)
 
 4. **Helpers that finish without a peer hand-back.** `pending_helpers` treats a helper as finished only when its hand-back arrives as a peer message. If a helper finished some other way *and* its lead's report were malformed, the recorder would read the lead as still waiting. Orchestrator would then wait instead of asking for a correction. All 11 helpers that finished in the native runs handed back as peer messages. Consider also checking the helper's own transcript for a finished run.
 5. **The coordinator-message reset.** A coordinator message clears the pending-helper list, because helpers lost with an interrupted session never hand back. If Orchestrator messages a lead while it waits, and the lead replies in plain text before its helper hands back, `record-return` reports `report_not_json`, and a stray correction request can follow. It's recoverable, since the lead just says it's still waiting. A precise fix needs a way to tell a resume from an ordinary message, or to see whether a helper is still alive.
 
-## Shared runtime
+### Shared runtime
 
 6. **Cost of the journal filter.** `run_attempts` runs one `git merge-base --is-ancestor` for each journal record on the run's own branch. That's fine at today's journal sizes; batch it if journals grow large.
 
-## Testing
+### Testing
 
 7. **A Claude version of the live test kit.** The short [Claude native test](../../tests/live/claude/README.md) is the starting point. Codex's design, where a master session holds the user's delegated authority and answers each Orchestrator's dialogs, doesn't carry over. A probe on 2026-10-16 found:
    - another session's message can't answer an open AskUserQuestion dialog; it queues behind it
@@ -283,12 +335,12 @@ Preserve these boundaries:
 
     Choose proportionate coverage. A full matrix isn't the default response to every kit fix (see "Test-kit intent").
 
-## Platforms
+### Platforms
 
 11. **Windows.** Claude Code setup on Windows, and a native test from PowerShell, aren't covered yet.
 12. **Copilot and Cursor.** Their v2 updates remain deferred, as set out in `AGENTS.md`.
 
-## Test-kit intent
+### Native test-kit intent and usage
 
 The live kits exercise real native agents on a small Python line-list CLI. They are compliance and behavior observation kits, **not benchmarks of which model or assurance is fastest or best**. They test acceptance of recommendations, deliberate supported overrides, and whether the selected settings govern subsequent work. They don't manufacture product bugs to make every row green.
 
@@ -308,9 +360,9 @@ Keep controller evidence under run-level `.orchestrator-test/`, outside consumer
 
 Reports distinguish accepted product delivery, protocol observations, actual native role returns, deterministic tests, and inference. Use Pass/Fail/Unverified/Not run honestly. A later success does not erase a historical failure, but a historical failure does not automatically prevent an accepted product from being used. Close out when no authorized work can advance, identifying pending human choices separately from technical blockers; do not leave the master idle indefinitely or repeatedly poll unchanged state.
 
-Do not require another full matrix as the default response to every small kit fix. Native phases remain deferred unless specifically selected for future testing. Claude Code has its own short [native test](../../tests/live/claude/README.md) rather than a reproduction of Codex's chat and project orchestration; item 7 covers a fuller Claude kit.
+Do not require another full matrix as the default response to every small kit fix. Native phases remain deferred unless specifically selected for future testing. Claude Code has its own short [native test](../../tests/live/claude/README.md) rather than a reproduction of Codex's chat and project orchestration. **Deferred testing point 7 in this section** describes possible expansion of that Claude kit; it is unrelated to **Improvement #7 (Autonomy)**.
 
-## Lessons for running the next release
+### Lessons from previous releases
 
 - **Carry the baseline forward.** "Why v2 exists", the settled v2 behavior, "Settled in v2.1.0", the implementation boundaries and the test-kit intent all still apply. Don't reopen settled decisions. Perfection is the enemy of good.
 - **Test natively early, and compare runs.** Three contract assumptions failed only on real runs:
@@ -324,11 +376,11 @@ Do not require another full matrix as the default response to every small kit fi
 - **Messages between threads need care.** They're delivered only when the receiving thread's turn ends, and can't be recalled once queued. Agree on the content before sending; "yes, but…" is still discussion. A hold must arrive before the work starts. In this release, a reorganization was done, undone and redone because a hold and an undo were queued behind work already under way.
 - **Commit shared files in order.** When several pending changes touch the same files, commit them in order and apply later edits only after the earlier commit. Then no commit links to a file that doesn't exist yet.
 
-## Reference: Claude Code platform facts
+### Claude Code platform facts from native testing
 
 These were verified natively during v2.1.0, on CLI 2.1.300 to 2.1.304 and the desktop app's 2.1.299.
 
-### Transcript structure the recorder relies on
+#### Transcript structure the recorder relies on
 
 Items 4 and 5 rely on these, which were checked on real transcripts.
 
@@ -339,7 +391,7 @@ Items 4 and 5 rely on these, which were checked on real transcripts.
 - **Large outputs:** tool results over 50,000 characters are saved to the session's `tool-results/` folder, and the model gets a 2 KB preview.
 - **Background notices:** the desktop app XML-escapes their text. The CLI delivers them as `<task-notification>` entries in `queue-operation` records.
 
-### Skills, permissions and resume
+#### Skills, permissions and resume
 
 - **Skills:**
   - `${CLAUDE_SKILL_DIR}` expands to the link path, `~/.claude/skills/orchestrator-flow`, not the checkout.
@@ -352,17 +404,47 @@ Items 4 and 5 rely on these, which were checked on real transcripts.
 - **Resume:** `claude --resume` keeps the session ID. Background agents cut off when a session ends aren't restarted, so a lead's lost helpers never hand back.
 - **Commit attribution:** Claude Code's `attribution` setting controls the Co-Authored-By trailer. `false` hides all attribution on 2.1.281 or later; earlier versions reject it and skip the settings file that holds it. The object form, with empty `commit` and `pr` strings and `sessionUrl: false`, also works on older versions.
 
-## Source map
+## 4. Concise history and motivating evidence
+
+This section is **history**, not a second set of instructions. Current planning decisions live in the [roadmap](../future-improvements/roadmap.md); released behavior is summarized in §2 of this handoff. For every older dated discussion and its complete original wording, use the [pre-consolidation handoff](https://github.com/namitkaura/orchestrator-flow/blob/b039555d4f22a2a0ab3d83e694d70c5f40acf330/.docs/v2.2.0/handoff-orchestrator-flow-v2.2.0.md) and linked proposals. That original remains in Git history; no duplicate archival file is needed.
+
+### Released milestones
+
+| Release | Actual change and origin | Evidence caveat |
+| --- | --- | --- |
+| **v2.1.1** · Nov 14 · `589c77072235875593c0825687f80b2acec6557c` | Nested feature paths and authorized `feature-relocated`, arising from Music Analyzer's “Initial extractor test” under `music-extractor/.docs/specs/initial-extractor-test/`. Preserve bytes, versions, approvals, historical paths and checkpoint identity | 22 files; 174 Windows tests, seven reports from three preexisting POSIX-executable Claude fixtures (`WinError 193`); no unconditional clean full suite |
+| **v2.1.2** · Nov 18 · `79af96cf42cc41c67f5d11cff73a34d6456dc765` | Narrow authorized external specification *input* commits (`accept-spec-input-commit`); F01 user proposal `49b0ea61fe07a710acb91bd081e5dcba02312abb` had been blocked by v2.1.1; an earlier `fec-bot` input case was similar | 15 focused tests; 189-test Windows run with seven known baseline fixture failures; confirmed only that original F01 blocker resolved |
+| **v2.1.3** · Nov 21 · `038f5ebfea56cc4ce7ac3a6b13ba16b4d455a022` | General `accept-external-commit` (full authorized SHA, first-parent ancestry, single parent, all changed files including code/tests/binaries/renames), preserving true authorship and separate approval boundaries | 18 focused tests; Windows 192 tests / 189 passing methods, seven reports from three known fixture methods; specific F01 end-to-end acknowledgment verified, not all of F01 |
+
+**Important retained release details:** v2.1.1's explicit path choice takes precedence; infer nested paths from an unambiguous input, otherwise use root `.docs/specs/{feature}/`, with `.orchestrator-flow.json` at root. Relocation is **path-only**, not a content/spec approval or new stage; it retains actual bytes and historical artifacts/assignment/trailers, validates Git history, forbids path traversal, overlapping destinations and overwrites. Old paths still resolve historic checkpoints. The user selected “Fix workflow support, then relocate” and accepted the patch. Seven relocation tests, a Claude writer test, five parity/resource tests, 38 foreign-working-directory cases, 33 links and four real symlinks were checked; the extractor run separately reported successful relocation. A `feature-relocated` event requires reader v2.1.1+ even if the top-level log originally says 2.1.0.
+
+**v2.1.2 scope:** The narrowly recognized user-authorized commit must have a single parent, add-only regular UTF-8 `proposal-*.md` or `bugreport-*.md` in the feature's effective historical spec folder. The existing `user-authorization-recorded` / `kind: external_operation` / `operation: accept-spec-input-commit` records the full SHA and validates ancestry/modes/paths/blobs. The log acknowledgment reaches remote before dependent publication; neither this event nor relocation is a fictional Flow checkpoint, new role, stage, wrapper or approval. Failed/uncertain pushes and historic relocation remain supported. [Proposal](../v2.1.2/proposal-v2.1.2-authorized-spec-input-commits.md).
+
+**v2.1.3 F01 proof:** User-authorized second continuity handoff `.docs/handoffs/music-analyzer-continuity-002.md` at `6f82e6b7a3d9db5b8ebdd63f9357aba1ef43adb4` under repository-wide `.docs/handoffs/` followed published **event 94**, outside the v2.1.2 input-folder exception. Event **95** records the exact user grant; the published task-log acknowledgment commit `d7f54d2feb5e779fa0aab6efbfebfec0c7c97b0c` follows it, changing only the task log. The user confirmed workspace validation and continuity preservation. A separate **scientific/budget blocker** remained. Git object identity makes speculative blob forensics/provenance or stale-review databases unnecessary. The shared runtime copies remain byte-identical; there is no CI pipeline mandate. [Proposal](../v2.1.3/proposal-v2.1.3-authorized-external-commit-reconciliation.md).
+
+### F01 evidence that shaped the future plan
+
+- **November 21:** The original six improvement areas became seven with Autonomy. The F01 Task 62 diagnostic serialization failure, actual retained evidence and scientific/budget limits are recorded in [roadmap #7](../future-improvements/roadmap.md#7-autonomy-delegated-judgment-user-gates-and-engineering-recovery). Stronger models and scarce user attention shaped §1.
+- **November 23:** Item **8** arose because F01's completed tasks 1–68 were followed by unfinished Stage B 69–74, then new prerequisite A3 tasks 75–119. The preferred prospective order and required historical preservation are in [roadmap #8](../future-improvements/roadmap.md#8-task-reordering-and-renumbering-during-specification-revisions). No request to renumber active F01 was made.
+- **November 24:** In F01 Stage A3, the user authorized a one-off **Standard Assurance** planning path, with **Astra Max Planner/Architect** and **Sol High Coder**. Coder found genuine omissions, notably data-model support for multiple treatments of the same historical audio fixture; Orchestrator routed targeted Planner changes, independent Architect reviews and Coder continuation, preserving completed work. Some consequential data/interface omissions may become clearer only when implementation confronts concrete fixtures and contracts; more upfront Maximum review would not necessarily catch them. A bounded Standard-Assurance correction loop *might* use fewer tokens and less user attention than repeated broad upfront reviews, but this is **not an established comparative result**. The user also hypothesized that **different model families may expose less-correlated blind spots**, without evidence establishing that benefit. Actual tokens, elapsed time and comparative defect rates were not measured.
+- **November 25 — #10, Assurance fidelity:** A user-requested full read-only Gemini Neon/Antigravity review of F01 (original proposal → follow-ups → Requirements/Design/Tasks → actual implementation, with task-log history available) identified eight findings that had escaped the existing Standard-Assurance workflow and a separate ChatGPT implementation audit. The Gemini prompt did **not** explicitly ask for adversarial scenario exploration. Illustrative reported findings: **F1** C0 confirmation passes an empty parameter mapping where the selector expects `None` (interface integration); **F2** confirmation omits source/effect diagnostics (scientific evidence completeness); **F3** method-freeze semantic rejection can undermine completed-state preservation; **F4** diagnostic-only unavailable references are conflated with required missing scores; **F5** known ambiguity reason omitted from public-report allowlist; **F6** cached/derived refinement work can bypass the raw-job authorization path; **F7** preparation completion state can be reset incorrectly; **F8** nested validation can crash. Some represent insufficient specification/architecture of combined behavior (notably F2/F3/F4/F6/F7), others implementation/interface defects (notably F1/F5/F8); **responsibility overlaps and has not been independently adjudicated**. Task **119**'s recorded Reviewer PASS was for two known evidence-integrity repairs and neighboring interfaces, not full A3 readiness; broader Task **107** preoperational readiness relied on specified evidence, tests and recorded checks. The reported **557 passing tests across 32 modules** and **236 subsequent targeted tests** were genuine but did not prove that unseen failure scenarios were covered. The separate ChatGPT audit gave an overconfident GO after narrower scrutiny; it later acknowledged anchoring on known fixes and insufficient end-to-end challenge. No conclusion is established about which model/platform/method caused the difference or whether Maximum would have found all defects. The resulting rule is **strong initial Standard adversarial judgment, impact-based follow-ups, comprehensive Maximum passes and accurately scoped readiness claims**, without additional routine gates (see [roadmap #10](../future-improvements/roadmap.md#10-assurance-fidelity-independent-defect-discovery-and-readiness-confidence)).
+- **Original explicit F01 instruction:** The user authorized commits `8690e5c7bfb3b94e797226f6e9a74e8e24cf1545` (A3 research), `7dc2d96d1ec8ff453713752aceded8b9eda59eb4` (research-link fixes), and `185c07233d06d76c9057f8e8646931086939d7ab` (A3 follow-up proposal). Scope input: `music-analysis-research/.docs/specs/f01-trustworthy-temporal-measurements/proposal-f01-trustworthy-temporal-measurements-followup-2.md`. The user wrote **“I explicitly preapprove all intermediate specification approval gates, provided the documents faithfully implement the proposal”**; requested Requirements, Design, Tasks, Manual Test Plan and genuine Architect review, and instructed **“stop at the coding authorization gate and present the final approved plan for my review.”** No coding or experiment was authorized by that prompt; early interruption was reserved for real blockers/out-of-scope decisions.
+- **Surprise and correction of the conceptual design:** The one-off *planning* preapproval did not explicitly authorize indefinite post-coding corrections. The user was surprised that Coder requested Planner/Architect correction and especially that Coder resumed without another coding gate. This outcome was welcome in this F01 case but could be unsafe elsewhere. **Do not allege the initial gate was skipped or a violation proved** without reading actual later grants/task-log history. Item **9** was subsequently agreed: Guided asks user before Planner; Delegated automatically plans/reviews **then asks for a new coding authorization**; Proactive automatically plans/reviews **and resumes coding in scope**. This supersedes a briefly discussed earlier Delegated auto-resume interpretation.
+- **November 29 — revised priority:** User paused further Music Analyzer research/F02 to prioritize heterogeneous role delegation (#11). F01 complementary Gemini/GPT scientific work and public December shared ChatGPT/Codex allowance prompted the change. Existing **whole-workflow** Codex/Claude continuation must be preserved; no cross-provider architecture, subscription billing or release schedule is approved.
+- **Branch continuity as of Nov 21:** After squash-merging v2.1.3 to `main`, Codex verified eight development patches preserved by `git range-diff`, original handoff/deferred-note bytes preserved and clean integration/local remote at `06538a7e81220272100d1d8bcb2eb89d40e8af2c` with zero ahead/behind **at that time**. Subsequent documentation commits changed the remote tip; this is **not current branch status**, and local sync does not inherently need another rebase.
+
+## 5. Source map
 
 | Read when needed | Source |
 | --- | --- |
 | Maintenance boundaries, layout and validation | [AGENTS.md](../../AGENTS.md) |
 | User-facing setup and behavior | [README.md](../../README.md) |
 | Proposal format | [Proposal template](../../templates/proposal-template.md) |
+| Released v2.1.3 reconciliation | [General external-commit proposal](../v2.1.3/proposal-v2.1.3-authorized-external-commit-reconciliation.md), [checkpoint runtime](../../.codex/skills/orchestrator-flow/scripts/checkpoint_state.py), [tests](../../tests/test_spec_input_commits.py), and retained [v2.1.2 narrow grant](../v2.1.2/proposal-v2.1.2-authorized-spec-input-commits.md) |
 | Codex entry and contracts | [SKILL.md](../../.codex/skills/orchestrator-flow/SKILL.md), [references](../../.codex/skills/orchestrator-flow/references/) |
 | Claude Code entry, contracts and agents | [SKILL.md](../../.claude/skills/orchestrator-flow/SKILL.md), [references](../../.claude/skills/orchestrator-flow/references/), [agents](../../.claude/agents/orchestrator-flow/) |
 | Shared runtime, byte-identical in both skills | Each skill's `scripts/` and schemas, enforced by `tests/test_runtime_parity.py` |
 | Claude-only runtime | `check_claude_code.py` and `claude_log.py` in the Claude skill's [scripts](../../.claude/skills/orchestrator-flow/scripts/) |
 | Development tests and their limits | [tests/README.md](../../tests/README.md) |
 | Live test kits | [tests/live](../../tests/live/README.md): `codex/`, `claude/`, `common/` |
-| History and rationale | [.docs/v2.0.0](../v2.0.0/) (v2 proposals, corrections, test kit) and [.docs/v2.1.0](../v2.1.0/) (Claude proposal, the v2.1.0 handoff with v2.0.0's test history, native-test summary) |
+| History and rationale | [.docs/v2.0.0](../v2.0.0/) (v2 proposals/corrections), [.docs/v2.1.0](../v2.1.0/) (Claude handoff/native tests), [v2.1.0 native-test summary](../v2.1.0/native-test-summary.md), the [pre-consolidation handoff](https://github.com/namitkaura/orchestrator-flow/blob/b039555d4f22a2a0ab3d83e694d70c5f40acf330/.docs/v2.2.0/handoff-orchestrator-flow-v2.2.0.md), and [deferred custom-agent research](../future-improvements/codex-custom-agents-and-context-retention.md) (not selected) |
