@@ -1,6 +1,6 @@
 # Future improvement: Codex role instructions and long-lived subagent context
 
-**Status:** Research candidate; deferred beyond v2.2.0. Not an approved change or authorization to modify agent configuration, workflow behaviour, or the current six-area proposal.
+**Status:** Unselected research hypothesis; see the [living future-improvements roadmap](roadmap.md) for current priorities and release planning. This is **not** an approved feature, a commitment to any version, or authorization to modify agents, compaction, workflow contracts or implementation.
 
 ## Motivation
 
@@ -23,7 +23,7 @@ Custom agents are still real subagents and can still accumulate distracting hist
 3. Compare the same bounded planning/revision scenario with (a) existing reused native subagent, (b) custom Planner with concise invariant developer instructions, and (c) fresh Planner handed the approved artifacts and complete relevant prior wrappers. Keep model/effort and acceptance criteria comparable.
 4. Assess quality, cost, continuity, and configuration friction. Consider selective context renewal or a light instruction refresh before requiring custom agents or redesigning the lifecycle.
 
-**Decision:** Park this in `.docs/future-improvements/`. The six selected v2.2.0 planning areas already address the concrete specification-readiness and task-ownership failures. Do not absorb this hypothesis into v2.2.0 or create a seventh workstream without a future explicit decision.
+**Decision:** Keep this investigation **deferred** while the [roadmap](roadmap.md) addresses demonstrated readiness, ownership, assurance and heterogeneous-provider needs. Its suspected role-contract/compaction failure remains unverified and should not be added to a release without new evidence and an explicit scope decision.
 
 ## References
 
