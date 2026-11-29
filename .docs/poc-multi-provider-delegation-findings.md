@@ -1,5 +1,7 @@
 # Multi-provider delegation PoC findings and handoff
 
+**Status:** Test A, Test B and the final concurrency and nesting phase have been run. Test B results follow Test A's record and handoff below.
+
 ## Test A · Codex → Claude Code · 2026-11-29
 
 Independent top-level Codex host, Windows checkout of `namitkaura/orchestrator-flow` on `poc-multi-provider-delegation` at `d6d6e64`. The checkout was clean before testing. Claude Code `2.1.332` ran in that checkout. Its native sign-in reported `claude.ai`, first-party, Claude Pro. Guest inference used `claude-haiku-5-5` as confirmed by the initialization event, with `--effort medium` requested and accepted. The event did not echo effective effort. No fallback model was configured.
@@ -69,3 +71,136 @@ Update the same findings document with each capability marked working, partially
 ```
 
 After both directions are measured, the smallest production design step is to pass one existing Orchestrator Flow context package through the verified transports and compare its typed result and cancellation semantics. Keep that work separate from this PoC.
+
+---
+
+# Test B · Claude Code → Codex · 2026-11-29
+
+Everything above is Test A's record and handoff as Codex wrote it. The "Not tested" rows in its table show the state at handoff. The results below supersede those rows.
+
+## Host, tooling and interface
+
+- **Host.** A top-level Claude Code session in the Desktop app's Code tab, opened by the user in the same checkout on `poc-multi-provider-delegation` at `980c33b`, clean at the start. The session reports `claude-sonnet-5-5`. The user selects its model and effort. The host did not change either.
+- **Codex binaries.** In this host, `Get-Command codex -All` returned only the PATH CLI, `0.144.1`. `Get-AppxPackage *Codex*` located the desktop-bundled `app\resources\codex.exe`, which reported `0.171.0-alpha.13.2`, the version Test A found. That binary ran all tests. Its `WindowsApps` path includes the app package version, so expect it to change when the app updates. Other copies exist on the machine at other versions. The PATH CLI's catalog problem was not retested.
+- **Account.** App Server `account/read` returned type `chatgpt`. The host environment had no variable names containing `OPENAI` or `CODEX`. The host did not open credential or Codex config files. No API key was supplied and no billing ledger was checked.
+- **Model and effort.** `model/list` offered `gpt-6-luna` with `medium` as a supported and default effort. Every `thread/start` and `thread/resume` response echoed `model=gpt-6-luna`, `reasoningEffort=medium`, provider `openai` and sandbox `{"type":"readOnly","networkAccess":false}`. The nested call's MCP request metadata also showed that model and effort for the running turn. `turn/start` requested `effort:"medium"`.
+- **Interface.** `codex app-server` over stdio JSON-RPC, driven by a disposable Python bridge. It kept the raw stream in a local file and wrote clipped, typed events tagged with agent, thread ID and turn ID. The Codex SDK and `codex exec --json` were **not tested** because App Server covered the requirements.
+- **Schema and docs.** `app-server generate-json-schema` includes `thread/start`, `thread/resume`, `turn/start`, `turn/steer`, `turn/interrupt`, `thread/turns/list` and `item/tool/call` without `--experimental`. The `dynamicTools` field and `thread/backgroundTerminals/{list,clean,terminate}` appeared only with `--experimental`. The bridge initialized with `capabilities.experimentalApi=true`. The [App Server docs](https://learn.chatgpt.com/docs/app-server) were checked through a fetch helper that read parts of the page verbatim and summarized the middle. In a part it read verbatim, they state: "App-server authentication has never been permitted for commercial or hosted services." They point to Sign in with ChatGPT for those uses. This PoC was local use of the user's own sign-in. Check the current terms on the page before any product integration.
+
+## Capability results
+
+Times are measured by the bridge.
+
+| Capability | Status | Evidence |
+| --- | --- | --- |
+| Structured round trip | Working | Thread `01a22840-3187-7bb3-8641-f6729f38d15c`, turn `01a22840-3e17-7d50-9759-0e8fa82d1106`: `turn/completed` status `completed`, final text `{"marker":"cobalt-heron-847"}` under `outputSchema`. |
+| Nonblocking host | Working | The bridge ran as a background process. The host sent controls and read events in separate short calls during active turns, and ran an unrelated `git status` while a guest command ran. The host collected results with bounded `read --wait` calls. Automatic notification to the host when a turn completes was not tested. No new user chat message was injected. |
+| Live progress | Working | `turn/started`, `item/started` and `item/completed` (commentary, command, tool call) and first-delta events arrived before `turn/completed`. |
+| Solicited progress, same turn | Working | Lifecycle thread `01a22840-6c64-79c0-90c0-b5dc358f4312`, turn `01a22840-6edb-7e80-b72a-20ad6e9272a0`. A `turn/steer` sent at 40.08 s asked for status. At 42.75 s the guest called `ask_host`: "No STEP numbers have finished yet; STEP-1 is still running." The STEP-1 command had not yet reported completion. The structured reply used the experimental tool. The guest also sent a commentary status 1.4 to 2.1 s after the steer. One sample. |
+| Guest-initiated question | Working, experimental interface | In the same turn, the dynamic tool `ask_host` arrived as server request `item/tool/call`: "Which fruit should I use?" The host replied "Use mango." and the turn continued. The prompt told the guest to ask, so unprompted questions were not tested. Codex's native `requestUserInput` was not tested. |
+| Revised instructions (`turn/steer`) | Working | Steer sent during STEP-2 of 6: run no further steps and reply `REDIRECT-OK fruit=<fruit>`. STEP-2 finished, no STEP-3 started, and the same turn completed with `REDIRECT-OK fruit=mango`. Steering did not cancel the running command. A later steer carrying the old `expectedTurnId` was rejected with error `-32600`. |
+| Graceful turn interruption (`turn/interrupt`) | **Partially working** | Turn `01a22841-140e-74b1-a117-e75ce3f90a05`: acknowledgment and status `interrupted` within 0.8 s. **The guest's `Start-Sleep -Seconds 61` child kept running** (OS PID `54112`, still alive at age 18 s), and `thread/backgroundTerminals/list` showed it as `processId` `79484`. |
+| Command cleanup after interrupt | Working, experimental interface | `thread/backgroundTerminals/terminate` returned `{"terminated":true}`. PID `54112` was gone well before its natural exit, and the command item completed as `failed`, exit `-1`. In the concurrency run, `.../clean` ended the interrupted thread's command the same way. |
+| Interrupt, then redirect with a new turn | Working | The next turn on the same thread completed: "mango; the last sleep command did not finish normally—it was interrupted." |
+| Forced process termination and child cleanup | Working, one sample | During a 62 s command, `taskkill /PID 49584 /F` without `/T` killed only App Server. Its recorded children and grandchildren, including the sleeping `pwsh` (PID `29840`), were gone at the 1.5 s check. The mechanism was not examined. No `turn/completed` was emitted for turn `01a22841-d2fb-7fe3-8d3f-6b808cae267c`. After restart, `thread/turns/list` showed it as `interrupted`. `/T` was avoided because an earlier parent-PID walk also listed an unrelated OneDrive process, possibly through PID reuse (not verified). Killing the bridge was not tested. |
+| Same-thread recall | Working | The round-trip thread returned `cobalt-heron-847` in turn `01a22841-a84b-7fe2-9cd2-b58dbb0fc57d`. The follow-up prompt omitted the marker. |
+| Resume after process exit | Working | A new App Server (PID `4644`) ran `thread/resume` on the lifecycle thread. Turn `01a22842-4a61-75c2-85bb-59bccc85cae6` returned `mango; SLEEP62-DONE`, and neither value was in the prompt. The second is the text the killed command *intended* to print, not evidence that it ran. `ask_host` still worked after resume although `thread/resume` did not resend `dynamicTools` (the reply `PONG-5521` came back verbatim). |
+| Two overlapping sessions, isolation | Working | See below. |
+| Stop one session while the other finishes | Working | See below. Cleanup used the experimental `clean` call. |
+| Nested Claude Code → Codex → Claude Code | Working | See below. |
+| Codex SDK, `codex exec --json` | Not tested | Not needed. |
+
+## Final phase: concurrent sessions
+
+Two threads ran on one App Server process. Separate server processes were not tested for overlap.
+
+| Guest | Thread | Turn under test |
+| --- | --- | --- |
+| C1, `amber-ibis-112` | `01a22842-a714-7de3-be91-dd03033b5a6f` | `01a22842-a994-7153-b38b-d2db8f4a513d` |
+| C2, `violet-otter-933` | `01a22842-a714-7de3-be91-dcd60fd9a30d` | `01a22842-e48d-7601-9ffb-62bb9f86a057` |
+
+- **First C2 attempt failed as a task.** In turn `01a22842-a994-7153-b38b-d2e15e0a4012`, C2 ran no command, said the read-only sandbox and `never` approval policy prevented it, and returned `steps:0` with turn status **`completed`**. The same kind of command ran under the same settings in other threads, so the claim was wrong. A second turn with a corrected prompt succeeded while C1 was still running. A `completed` turn with schema-valid output does not show that the task was done.
+- With both guests running commands, the host sent one `turn/steer` to C2 (set `note` to `ZETA-ONLY-C2`) and `turn/interrupt` to C1 in the same batch.
+- C1 ended `interrupted`. Its STEP-3 command was still listed as a background terminal until `clean`.
+- C2 continued through STEP-4 and completed with `{"marker":"violet-otter-933","steps":4,"note":"ZETA-ONLY-C2"}`.
+- A C1 follow-up answered `amber-ibis-112; NONE`. In the observed events and results, each thread's identifiers carried only its own marker.
+
+## Final phase: nested delegation
+
+Chain: Claude Code host → Codex guest → Claude Code helper. This is separate from the independent Test B above.
+
+- **Mechanism.** A disposable stdio MCP server was added through the new thread's `config` (`mcp_servers.poc_helper.*`). Its single tool takes no arguments, allows one call, removes `ANTHROPIC*` and `CLAUDE*` environment variables and requires `claude auth status` to report `claude.ai` and `firstParty`. It then runs Claude Code `2.1.332` in this checkout with `-p --safe-mode --strict-mcp-config --tools "" --permission-mode dontAsk --model claude-haiku-5-5 --effort medium --max-turns 2 --output-format stream-json --verbose --json-schema ...`. The helper reported `apiKeySource: none` and model `claude-haiku-5-5`. Effort was requested but not echoed.
+- **Attribution.** Guest thread `01a22843-f7c4-7793-b9bf-d11447f9cfd9`, turn `01a22843-f993-7172-89eb-ff234152ba61`. The tool generated token `helper-8e06128f` at call time. Helper session `5a456c0f-c67f-47bb-bfa1-526d3ba10e85` returned it. The tool's own log, which the guest did not write, matched the `mcpToolCall` result and the guest's final JSON: `guest_marker=codex-guest-lynx-274` plus the helper token, session ID and model. The MCP server's parent PID was App Server `4644`. Its request metadata carried the guest's thread and turn IDs.
+- **Permissions.** The thread used `approvalPolicy:"on-request"` with the read-only sandbox. The response echoed `approvalsReviewer:"auto_review"`. The bridge did not set that field, so it came from a Codex default or the user's configuration. Codex's automatic reviewer approved this one MCP call (risk `low`) in about 7 s. The host bridge received no approval request. The reviewer's rationale treated the host-written prompt as user authorization. A production caller should account for that and set the reviewer deliberately. The MCP server's child reached its service although the guest's command sandbox had no network access.
+- **Limits.** One chain, one helper, no helper-side lifecycle controls. An MCP call under `never` approval, approval routed to the client, and a shell-launched helper were not tested.
+
+## Other limitations and observations
+
+- The guest inherited some user-level Codex setup: other MCP server processes started under App Server. Isolation from user configuration was not tested.
+- The bridge forwarded only selected events. The automatic-review events and `guardianWarning` stayed in the raw file until the host searched it. A production client must forward approval and warning events. This bridge was set to decline `*requestApproval` requests; none arrived.
+- Sandboxed read-only commands ran on Windows with the desktop-bundled binary. `thread/backgroundTerminals/list` returned `osPid: null`, so OS-level checks used process inspection.
+- The status, steer, interrupt and termination results come from single harmless fixtures. They do not establish timing or reliability.
+
+## Host context transfer and guest usage
+
+| Run | Raw log | Events the bridge forwarded |
+| --- | --- | --- |
+| First App Server | 119,808 bytes, 292 lines | 21,444 bytes, 86 events |
+| Second App Server | 147,562 bytes, 380 lines | 24,448 bytes, 91 events |
+
+The core round-trip turn had 7,432 bytes in 20 raw messages that referenced it, about 1,280 characters of forwarded events, and a 29-byte final answer. The host usually filtered the forwarded events further. The raw logs include sent messages and the event files include bridge-added lines, so treat the comparison as approximate. Forwarded events still repeated long IDs and command strings, so there is room to shrink them. Host token use was not metered. Codex sends per-thread `thread/tokenUsage/updated` notifications, which measure guest usage separately from host context. Their values and account limits are left out of this document.
+
+## Minimal reproduction
+
+Start the desktop-bundled binary as `codex.exe app-server`, with UTF-8 newline-delimited JSON on stdin and stdout.
+
+```json
+{"id":1,"method":"initialize","params":{"clientInfo":{"name":"poc_bridge","version":"0.0.1"},"capabilities":{"experimentalApi":true}}}
+{"method":"initialized"}
+{"id":2,"method":"account/read","params":{"refreshToken":false}}
+{"id":3,"method":"model/list","params":{"limit":50}}
+{"id":4,"method":"thread/start","params":{"model":"gpt-6-luna","sandbox":"read-only","approvalPolicy":"never","cwd":"<checkout>","config":{"model_reasoning_effort":"medium"},"dynamicTools":[{"type":"function","name":"ask_host","description":"Send a short question or interim report to the orchestrating host and wait for its reply.","inputSchema":{"type":"object","properties":{"message":{"type":"string"}},"required":["message"],"additionalProperties":false}}]}}
+{"id":5,"method":"turn/start","params":{"threadId":"<thread>","effort":"medium","input":[{"type":"text","text":"<prompt>"}],"outputSchema":{"type":"object","properties":{"marker":{"type":"string"}},"required":["marker"],"additionalProperties":false}}}
+{"id":6,"method":"turn/steer","params":{"threadId":"<thread>","expectedTurnId":"<turn>","input":[{"type":"text","text":"<revision>"}]}}
+{"id":7,"method":"turn/interrupt","params":{"threadId":"<thread>","turnId":"<turn>"}}
+{"id":8,"method":"thread/backgroundTerminals/list","params":{"threadId":"<thread>"}}
+{"id":9,"method":"thread/backgroundTerminals/terminate","params":{"threadId":"<thread>","processId":"<processId>"}}
+{"id":10,"method":"thread/resume","params":{"threadId":"<thread>","excludeTurns":true}}
+```
+
+`ask_host` was set only on the lifecycle thread. Answer an `item/tool/call` server request using its `id`: `{"id":<id>,"result":{"success":true,"contentItems":[{"type":"inputText","text":"<reply>"}]}}`. Match results on `threadId` and `turnId`. Read the answer from the `item/completed` `agentMessage` whose `phase` is `final_answer`, and require `turn/completed` with status `completed` for that turn. The bridge, MCP server and logs were disposable session-scratchpad files and are not committed.
+
+## Recommendation
+
+Both directions now have a measured round trip with live control and continuation, at fixture scale. The smallest practical production step for Claude Code → Codex is a small local client over App Server stdio that:
+
+1. Takes an explicit binary path, checks its version, `account/read` and `model/list`, and stops if any check fails. It never falls back to another model or account.
+2. Sets model, effort, sandbox, approval policy and approval reviewer explicitly for each thread.
+3. Sends one existing Orchestrator Flow context package in `turn/start` with an `outputSchema`, keeps the thread ID, and returns only the final result, coarse status, questions, approvals and warnings.
+4. Accepts a result only from the matching turn with status `completed`, then **validates the content against the task**.
+5. Stops a guest with `turn/interrupt`, then background-terminal cleanup, then verification. Killing App Server is the tested fallback. It would end every thread on that process, so consider one process per delegation. Overlapping server processes still need testing.
+6. Runs the completion wait as a Claude Code background command so the host is notified. Test this first.
+
+Start, steer, interrupt and resume are in the non-experimental schema. `dynamicTools` (used for `ask_host`) and background-terminal cleanup are experimental, so pin and re-verify the Codex version. Without `ask_host`, a likely alternative is to end a turn with a question and answer it in a new turn; that pattern was not tested here. Keep nested delegation out of the first integration. Before building either direction for product use, resolve the permitted-authentication terms noted here and in Test A.
+
+## Retest on Codex CLI 0.172.0
+
+Run later on 2026-11-29, in the same host session, after the user updated the CLI. It covers the failed and awkward cases and two untested gaps. It was not a rerun of all of Test B. The results above describe `0.171.0-alpha.13.2`. Where they differ, this section is newer.
+
+- **Binary.** The PATH CLI now reports `0.172.0`. The desktop-bundled copy still reports `0.171.0-alpha.13.2`. All retests used the PATH CLI. `account/read` returned `chatgpt`, and `model/list` offered `gpt-6-luna` with `medium`, so the PATH binary now serves the model it did not list in Test A's preflight at `0.144.1`. A new thread echoed `gpt-6-luna`, `medium` and read-only without network. The round trip returned `{"marker":"saffron-wren-172"}` in turn `01a22875-cef1-7573-9fd5-0ffc435c6441`, status `completed`.
+- **Schema.** The checked methods and `dynamicTools` have the same stable or experimental split. `turn/interrupt` still takes only `threadId` and `turnId`. A comparison of `thread/*` and `turn/*` client method names with the earlier experimental schema showed no difference.
+
+| Case | 0.172.0 result | Evidence |
+| --- | --- | --- |
+| `turn/interrupt` stops the running command | **Still no**, in three trials | Each turn ended `interrupted` in about 1 s, while its command was still alive about 11 s later and still listed as a background terminal. In the first two trials, left alone, the command **ran to completion after the interrupt**, with item status `completed`, exit `0` and its output (`SLEEP71-DONE`, `SLEEP73-DONE`). |
+| Workaround: thread config `features.unified_exec=false` | Did not help | Same behavior. The command still appeared as a background terminal. Whether the override took effect was not verified. |
+| Workaround: thread config `features.interrupt_on_cancel=true` (listed as under development) | Did not help, one trial | Same behavior. Effect of the override was not verified. |
+| Experimental `backgroundTerminals/terminate` | Still working | Third trial: `terminated:true`, process gone, command item `failed`, exit `-1`. `clean` was not retested. |
+| Original prompt that led to the false "cannot run commands" result | Not reproduced in 3 of 3 | Three fresh concurrent threads each ran 4 of 4 commands, checked from command output and exit codes. No marker crossed threads. This is a small sample of model behavior and **does not show the update fixed it**. Content validation is still required. |
+| Two separate App Server processes, one force-killed | Working, one trial | Both had commands running. `taskkill /F` without `/T` on the second server ended its command (gone at the 1.5 s check). The first server's guest ran 3 of 3 commands and completed `Y-COMPLETE`, turn `01a2287a-2779-7d90-b98c-61fb329e053e`. The killed turn emitted no completion. Resume after kill was not retested. |
+| Automatic completion notice to the host | Working, one trial | A Claude Code background command waited for that turn's `turn/completed`. The host ended its response, and the command's exit notification woke it. The result then came from the command's output. This relies on a small waiter process, not a push from Codex. |
+| Tool approval routed to the client | Working (decline only) | With `approvalsReviewer:"user"`, echoed by `thread/start`, the MCP call arrived as `mcpServer/elicitation/request` with `codex_approval_kind: mcp_tool_call`. The host replied `{"action":"decline"}`. The tool call failed, the helper log gained no lines, and the guest answered `HELPER-NOT-RUN`. Accepting was not tested. The offered `persist` options (`session`, `always`) were not used. |
+
+Not retested: steer, `ask_host`, same-thread recall, resume, nested success and isolation from user-level Codex configuration.
+
+**Updated recommendation.** The PATH CLI is now a usable pinned binary, with a path that does not include a desktop package version. Keep the version check. One App Server per delegation and a background waiter for completion now each have one successful trial. Set `approvalsReviewer` explicitly; `user` routes MCP tool approval to the client, which then needs a rule for answering it. For stopping a guest, **do not treat `interrupted` as stopped**. Either use the experimental cleanup and verify it, or end that delegation's App Server process. Process termination was tested with a forced kill of App Server only, so confirm the child processes are gone each time.
