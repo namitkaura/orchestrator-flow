@@ -1,10 +1,12 @@
 # Multi-provider delegation PoC findings and handoff
 
+**Location note:** The PoC proposal and this evidence are now retained together under `.docs/v2.2.0/poc-multi-provider-delegation/`. The original kickoff prompt below is preserved as historical evidence and contains its pre-move `.docs/` file paths; use the relocated paths for any future reproduction.
+
 **Status:** Test A, Test B and the final concurrency and nesting phase have been run. Test B results follow Test A's record and handoff below.
 
 ## Test A · Codex → Claude Code · 2026-11-29
 
-Independent top-level Codex host, Windows checkout of `namitkaura/orchestrator-flow` on `poc-multi-provider-delegation` at `d6d6e64`. The checkout was clean before testing. Claude Code `2.1.332` ran in that checkout. Its native sign-in reported `claude.ai`, first-party, Claude Pro. Guest inference used `claude-haiku-5-5` as confirmed by the initialization event, with `--effort medium` requested and accepted. The event did not echo effective effort. No fallback model was configured.
+Independent top-level Codex host, Windows checkout of `namitkaura/orchestrator-flow` on `poc-multi-provider-delegation` at `d6d6e64`. The checkout was clean before testing. Claude Code `2.1.332` ran in that checkout. Its native sign-in reported `claude.ai`, first-party, signed-in Claude plan. Guest inference used `claude-haiku-5-5` as confirmed by the initialization event, with `--effort medium` requested and accepted. The event did not echo effective effort. No fallback model was configured.
 
 ### Interface and account choice
 

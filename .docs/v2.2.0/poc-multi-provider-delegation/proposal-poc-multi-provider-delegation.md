@@ -110,7 +110,7 @@ A returned CLI error is not a successful agent response. Basic failure observati
 
 Keep any temporary scripts/fixtures on the PoC branch or in disposable local directories. Do not alter `main`, `VERSION`, published v2.1.3 contracts, active consuming projects or released workflows. Do not run Orchestrator Flow against its own repository.
 
-**Out of scope:** reimplementing or re-testing Orchestrator Flow's native agent context selection and shared-file layout; actual Planner/Architect/Coder/Reviewer delegation; production configuration or event-schema changes; durable session orchestration, agent health monitoring and automated stuck-task policies; Git writer coordination; full workflow continuation and recovery testing; reasoning/review-quality evaluation; other provider integrations; provider failover; and quota monitoring. **Minimal live-control, two-agent concurrency and one nested-call smoke tests are in scope; production session management and arbitrary recursive delegation are not.** Antigravity and Grok Build remain future candidates in the [roadmap](future-improvements/roadmap.md), not initial PoC requirements.
+**Out of scope:** reimplementing or re-testing Orchestrator Flow's native agent context selection and shared-file layout; actual Planner/Architect/Coder/Reviewer delegation; production configuration or event-schema changes; durable session orchestration, agent health monitoring and automated stuck-task policies; Git writer coordination; full workflow continuation and recovery testing; reasoning/review-quality evaluation; other provider integrations; provider failover; and quota monitoring. **Minimal live-control, two-agent concurrency and one nested-call smoke tests are in scope; production session management and arbitrary recursive delegation are not.** Antigravity and Grok Build remain future candidates in the [roadmap](../../future-improvements/roadmap.md), not initial PoC requirements.
 
 After this plumbing result, **separately decide** whether to design production support, which roles/providers to include, and whether to reuse or discard experimental code. A successful PoC is not permission to merge it into `main` or to assign it to v2.2.0.
 
@@ -122,11 +122,11 @@ If a direction is blocked by provider policy, account usage, available tooling o
 
 ## References
 
-- [Future Improvements Roadmap](future-improvements/roadmap.md) — improvement #11 and longer-term heterogeneous delegation.
-- [Planning Continuity Handoff](handoffs/orchestrator-flow-planning.md) — released baseline and planning rationale.
-- [AGENTS.md](../AGENTS.md) and [README.md](../README.md) — repository boundaries and existing native integrations.
-- [Proposal template](../templates/proposal-template.md) — repository proposal structure.
-- [Codex native Orchestrator contract](../.codex/skills/orchestrator-flow/references/orchestrator.md) and [Claude native Orchestrator contract](../.claude/skills/orchestrator-flow/references/orchestrator.md) — current host behavior, not new PoC scope.
+- [Future Improvements Roadmap](../../future-improvements/roadmap.md) — improvement #11 and longer-term heterogeneous delegation.
+- [Planning Continuity Handoff](../../handoffs/orchestrator-flow-planning.md) — released baseline and planning rationale.
+- [AGENTS.md](../../../AGENTS.md) and [README.md](../../../README.md) — repository boundaries and existing native integrations.
+- [Proposal template](../../../templates/proposal-template.md) — repository proposal structure.
+- [Codex native Orchestrator contract](../../../.codex/skills/orchestrator-flow/references/orchestrator.md) and [Claude native Orchestrator contract](../../../.claude/skills/orchestrator-flow/references/orchestrator.md) — current host behavior, not new PoC scope.
 - [Codex SDK](https://learn.chatgpt.com/docs/codex-sdk) and [App Server](https://learn.chatgpt.com/docs/app-server) — programmatic threads and structured JSON-RPC/event streams with session lifecycle controls; prioritize evaluation before raw terminal handling.
 - [Claude Code programmatic execution](https://code.claude.com/docs/en/headless), [Claude Agent SDK](https://platform.claude.com/docs/en/agent-sdk/overview), [CLI reference](https://code.claude.com/docs/en/cli-reference) and [legal/authentication guidance](https://code.claude.com/docs/en/legal-and-compliance) — structured/session candidates; check authorization, subscription-vs-API billing and available features.
 - [Codex non-interactive execution](https://learn.chatgpt.com/docs/non-interactive-mode) — possible fallback if parsed structured output remains bounded; raw terminal transcripts are last resort.
