@@ -1,6 +1,6 @@
 # Review: shared heterogeneous delegation contract (Claude Code perspective)
 
-Independent review of [`shared-heterogeneous-delegation-contract.md`](shared-heterogeneous-delegation-contract.md) at `b6cd1e8`. It was checked against the [shared-contract proposal](proposal-v2.2.0-shared-contract.md), the [PoC findings](poc-multi-provider-delegation/poc-multi-provider-delegation-findings.md), and the released v2.1.3 Codex and Claude Code integrations, shared schemas, reducer and tests. The first pass was written without consulting another reviewer. This revision adds the follow-up discussion: the user's and GPT-6's responses, and my response to each.
+Independent review of [`shared-heterogeneous-delegation-contract.md`](shared-heterogeneous-delegation-contract.md) at `b6cd1e8`. It was checked against the [shared-contract proposal](proposal-v2.2.0-shared-contract.md), the [PoC findings](poc-multi-provider-delegation/poc-multi-provider-delegation-findings.md), and the released v2.1.3 Codex and Claude Code integrations, shared schemas, reducer and tests. The first pass was written without consulting another reviewer. This revision adds the follow-up discussion: the user's and GPT-6's responses, and my response to each. A [second-round review](#second-round-review-of-a0678eb) of the revised draft at `a0678eb` is at the end.
 
 ## Operating context (added in follow-up)
 
@@ -185,6 +185,7 @@ Decide during implementation, without contract machinery:
 - the version warning in the guest prompt (D2), comparing against the log once its version tracks the host;
 - the continuation wording fix (D4);
 - read-only roles first, which the evidence supports.
+
 ## Severity changes
 
 | Item | First pass | Final |
@@ -198,3 +199,40 @@ Decide during implementation, without contract machinery:
 | R3 progress and steering | Low | Low, graded |
 | R4 permissions | Low | Low, one setting |
 | R5 Windows-only stop evidence | Low | Dropped |
+
+## Second-round review of `a0678eb`
+
+Re-review of the revised [contract draft](shared-heterogeneous-delegation-contract.md) at `a0678eb`, after the user-settled directions were added to the [proposal](proposal-v2.2.0-shared-contract.md).
+
+### Verdict
+
+**Ready for implementation.** Every item on the minimum list above is covered, and none of the remaining issues blocks implementation. The three wording fixes below would tighten it.
+
+| Minimum-list item | Where the revised draft covers it |
+| --- | --- |
+| 1. Optional provider on the assignment, defaulting to the active platform | Assignment and helper settings |
+| 2. An accepted guest counts as real delegation (D3) | The opening paragraph |
+| 3. Record the guest's own wrapper unchanged; existing checks do the rest (R1) | Role context and authentic returns |
+| 4. Interrupted is not stopped (R2) | Interaction, stop and recovery, second paragraph |
+| 5. Choose guest approval handling explicitly so guest approvals never stand in for the user (R4) | Role authority and Git ownership |
+| 6. The host stays reachable and can stop the guest; progress and steering where available (R3) | Interaction, stop and recovery, first paragraph |
+| 7. A version-update event plus a top-level `workflow_version` update, checked by replay against history (D2) | Workflow version and host continuation |
+
+### Recommendations Codex set aside
+
+I agree with each one.
+
+- **Mandatory host routing for guest helpers:** My final position on D1 was already to use the existing fallback. The draft keeps that fallback without making it a required hop.
+- **Per-launch version handshake:** Not needed. Both integrations run from one checkout and read the same `VERSION`, and the draft says to report genuine unexpected incompatibility.
+- **Proof-of-work and queued-versus-applied progress:** These match my narrowed R1 and graded R3.
+
+### Remaining wording fixes (all Low)
+
+1. **"Or are contained" softens the firm stop rule.** The stop paragraph allows guest processes to be "stopped or are contained so they cannot continue acting". The user agreed that a guest's processes must be gone before it counts as stopped (R2). Either drop "contained" or define it narrowly: the process can no longer run commands or write to the workspace, branch or log. Otherwise containment becomes the easy way around the rule.
+2. **Both native protocols contradict the version update.** The compatibility paragraph of each `workflow-protocol.md` says "Resume keeps the recorded workflow version" (Codex line 180, Claude line 213), which directly contradicts the new behaviour. The draft's "Align both native protocols" sentence names only Claude's platform-switch wording. Add the version sentence to that alignment so implementation does not miss it.
+3. **The helper default has a consequence worth one sentence.** An unset helper provider resolves to the active platform even when the lead is a guest. That is consistent, because helper model names are provider-relative. But under a Codex host, a Claude Coder's helpers then default to Codex, so they need a cross-provider call or the host fallback. With one feature-level helper assignment and no per-lead profiles (a user-settled direction), cross-provider helpers are therefore the normal case whenever leads are mixed, not an edge case. Stating this ensures the implementation tests that path.
+
+### Claims re-checked
+
+- `check_compatibility` in `workflow_artifacts.py` rejects a log written by a newer version than the reader, as the draft says.
+- The `user-override` path updates the top-level effective fields together with the appended event. That is the precedent the version update follows.
