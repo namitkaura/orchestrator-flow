@@ -16,7 +16,7 @@ Inspect the **existing Codex and Claude Code implementations** and write the sma
 
 `.docs/v2.2.0/shared-heterogeneous-delegation-contract.md`
 
-This is a reviewed statement of **common behavior and invariants**, not a replacement for canonical schemas, a new workflow-state engine or an implementation of either provider's transport. The contract must be sufficiently clear that both native integrations can conform to it **without being forced into identical technical mechanisms**.
+This document describes **common behavior and invariants**, not a replacement for canonical schemas, a new workflow-state engine or an implementation of either provider's transport. The contract must be sufficiently clear that both native integrations can conform to it **without being forced into identical technical mechanisms**.
 
 ### 1. Establish the existing baseline and the actual gaps
 
@@ -46,17 +46,7 @@ For **every proposed new requirement**, briefly explain its purpose: what mismat
 
 The shared contract describes **what must be consistent**. Claude's structured streaming, Codex App Server, process management, experimental APIs, approval transports and local permission controls may differ. Those mechanics do not belong in this common document unless their differences expose a genuinely shared behavioral issue.
 
-### 3. Independent review and evidence-based refinement
-
-Codex prepares the first draft from the **real existing contracts**, retaining enough references for another reviewer to verify each proposed change. It should also give a short explanation of what remains unchanged and why.
-
-The user will arrange **independent reviews by Claude Code and ChatGPT** of that same draft. Each reviewer should examine the underlying source and PoC evidence rather than assuming Codex's interpretation is correct. In particular, challenge missing failure cases, approval or result-validation gaps, incompatibilities, and requirements that duplicate existing rules. Preserve independent judgment: do not seed one reviewer with the other's findings.
-
-After the feedback is available, Codex should assess each substantive finding against the repository, correct genuine problems, explain rejected suggestions and surface unresolved choices. **Do not equate agreement between models with correctness**; code and observed behavior remain the evidence. The user reviews the reconciled contract before it is considered accepted.
-
-The objective is a good common understanding, **not an elaborate review process**. No extra trackers, reports or formal approval machinery are needed beyond the contract and a concise explanation of material decisions.
-
-### 4. Boundaries and completion criteria
+### 3. Boundaries and completion criteria
 
 The work is complete when the draft makes it clear **what existing behavior is reused, what small additions are needed (if any), and why**, without confusing platform-neutral requirements with native implementation details. It must be suitable for scrutiny from both Codex and Claude Code perspectives and make real unresolved decisions visible.
 
@@ -71,7 +61,7 @@ The work is complete when the draft makes it clear **what existing behavior is r
 
 Drafting the shared contract does **not** require a new product decision up front. Record any material decisions revealed by the audit rather than silently selecting them. In particular, **which roles will ship first** (read-only Architect/Reviewer versus also write-owning Planner/Coder), genuine compatibility implications and unsupported native lifecycle guarantees remain open until there is evidence and user direction.
 
-The output of this task is a **shared-contract draft for independent review and user approval**, not authorization to implement anything.
+The output of this task is a **shared-contract draft**, not authorization to implement anything.
 
 ## References
 
