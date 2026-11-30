@@ -407,3 +407,138 @@ Add a short "Engineering direction from the first implementation" paragraph:
 | Shared-runtime gate audit (no hash checks, outcome-only stops) | Roadmap follow-up | No |
 | Seven Windows test failures | Testing-only; not a regression. Fix the venv path before Claude-hosted Windows tests | No |
 | One real Codex-Orchestrator-driven run on Windows and macOS | Testing-only | After the fixes |
+
+## Reconciliation with an independent GPT-6 assessment
+
+The user shared a second assessment of this review and of `9d9826b`. It agrees with the direction: a thin, cross-platform launcher, native tools, no predeclared scope, no timeouts and no Job Objects. It also qualifies several points. I checked each one against the code and the installed CLIs, and traced the checkpoint cases in temporary repositories built with the existing `test_checkpoint` fixtures. **Where this section differs from earlier sections, this section wins.**
+
+### R1 · The standard for keeping a safeguard: refined
+
+**GPT-6 is right; the bar changes.** "Obvious and frequent" was too narrow. The test is net practical benefit:
+- the probability and consequence of the failure;
+- whether Git or a conversation can recover from it;
+- what the safeguard costs in interruptions, maintenance, brittleness and lost autonomy.
+
+A check that never fires on a valid run, and that protects state the workflow cannot rebuild, is worth keeping even if the failure is rare. **Stop the flow** only when continuing would break:
+- the review process;
+- the approval process;
+- the outcome;
+- the ability to resume from authoritative state.
+
+### R2 · Native permissions: S1 made concrete
+
+**GPT-6 is right that `dontAsk` alone breaks autonomy.** In `-p` mode, `dontAsk` denies every tool call that no allow rule covers, so a Coder could not edit or run anything. It is also right that removing `Edit` and `Write` does not stop writes through Bash. The smallest configuration that works uses flags present in the installed `claude` CLI (`--agent`, `--permission-mode`, `--allowedTools`, `--disallowedTools`):
+
+| Guest | Launch | Effect |
+| --- | --- | --- |
+| Planner, Coder | `--agent flow-<role> --permission-mode dontAsk --allowedTools Bash Edit Write NotebookEdit WebFetch WebSearch` | Edits, runs tests and publishes with no prompts and no path or command lists |
+| Architect, Reviewer, explorer, runner | `--agent flow-<role> --permission-mode dontAsk --allowedTools Bash WebFetch WebSearch` | Can run `git`, tests and lookups; their agent definitions already remove the edit tools |
+| Codex helper | `codex exec -C <repo> -s read-only` for an explorer; `-s workspace-write` for a runner | Runs in the repository with its normal shell and the user's Codex configuration |
+
+What this does and does not do:
+- **Read-only roles stay read-only by contract**, exactly as in the native Claude flow, where `flow-reviewer` also has Bash. It is the same boundary as today, not a weaker one.
+- **No guest permission decision stands in for the user.** `dontAsk` never asks anyone and no permission-prompt tool is configured. External operations still go back to the Orchestrator as questions under the existing authorization rules.
+- **The user's own deny rules still apply,** because deny rules take precedence over allow rules.
+- **There are no recurring prompts** and no predeclared files or commands.
+
+This replaces the vague "role-appropriate allowed tools" in S1. It also corrects O27. The current Codex helper can read code and run predeclared checks through the bridge; the defect is that it cannot use its own shell to find and run the right work. A runner still reports every required check it ran or skipped. The existing completion rule (every required task and check, or a valid exception) keeps a skipped check from being counted as passed, and the lead fixes the omission in the same assignment.
+
+### R3 · Protecting Orchestrator-owned files: my earlier suggestion was overstated
+
+In chat I suggested one native deny rule as the protection for `task_log.json`, `known-issues.md` and `.orchestrator-flow.json`. Against GPT-6's five questions:
+
+1. **Can native rules restrict those paths?** In Claude Code, yes: `--disallowedTools "Edit(**/task_log.json)"` and similar rules.
+2. **Do they cover the shell?** No. Edit rules cover Claude's own file tools, not Bash or the scripts it runs.
+3. **Does Codex have an equivalent?** Not that I found. Codex sandboxes by writable root, not by denied path.
+4. **Would it cause refusals in legitimate work?** No; roles never need to edit these files.
+5. **Is protection already sufficient?** Mostly, and it is cross-provider and independent of the tool used:
+   - **Committed history is protected.** A commit that writes the task log without being a valid Orchestrator log checkpoint is refused before the push by the mandatory `checkpoint_state.py attempt` step. Trace: "Artifact checkpoints do not write the task log or carry event ranges" (`checkpoint_state.py:265-266`). External commits that touch the log are refused by `:131`.
+   - **Damage to committed history in the working copy is detected.** Trace: truncating the working log makes `inspect_delivery` refuse with "Committed history differs from authoritative append-only history" (`:354`). `git checkout -- <log>` restores it, after which delivery reads `delivered`.
+   - **Residual risk.** A guest could edit entries the Orchestrator recorded during the producer's turn but has not checkpointed yet, or could forge entries deliberately. That exposure is identical to the native Claude and Codex roles, which all have a shell. The contract covers it, as it does today.
+
+**Recommendation.** Add no new runtime code. Add one contract sentence: if the working log is damaged, the Orchestrator restores it from its last log checkpoint and re-records its own later entries. For Claude guests, the deny rule may be added as a free guard against accidental edits, described as exactly that and not as a boundary.
+
+### R4 · Replay and checkpoint invariants: the gate audit is reworded, and O35 is reversed
+
+**GPT-6's list is right**, and the follow-up audit must name it as exempt:
+- append-only history, with validated and replayable events;
+- the Orchestrator as the only writer of task-log decisions;
+- checkpoint trailers sufficient to find artifact and log checkpoints;
+- the links between artifact work, recorded approvals and published checkpoints;
+- rebuilding state without inventing decisions or approvals.
+
+Reword the audit: **keep checks that protect authoritative state and meaningful evidence; remove incidental checks that add friction without improving the outcome or recoverability, or that duplicate another guarantee.** Hashes and consistency checks are not removed just because they are bookkeeping.
+
+**O35: I withdraw "Remove"; keep it.** Before this commit, `workflow_version` was immutable: `510da73`'s `workflow_protocol.py:980` held it fixed across appends. So a log written by the validator can never fail the per-checkpoint check at `checkpoint_state.py:355-356`; it fires only on a hand-edited snapshot. It costs a valid run nothing and protects authoritative state, which meets R1.
+
+**O34: GPT-6's version is right.** Keep `advance-version` as a plain writer and drop its delivery, liveness and `--invocation` preconditions. The event must come before the first entry that uses a v2.2.0-only selection. Log order guarantees that, and the event is delivered with the next normal log checkpoint, with no separate ceremony.
+
+**O36: agreed.** Switch hosts at a coherent role boundary. Undelivered artifacts and unfinished work are still found through the task log and the existing delivery inspection; only the extra reconciliation procedure goes.
+
+### R5 · Malformed checkpoint trailers: my earlier remedy was wrong
+
+**What the traces show:**
+- **Before the push, the case is already caught and fixable.** I traced three malformed shapes on an artifact commit: a missing space, a wrong feature and a repeated trailer. Every one was refused by `record_push_attempt`, which every publisher must run before pushing, through `checkpoint_history` (`checkpoint_state.py:88`, `:243-244`, `:247-249`). Resetting or amending the unpushed commit restored `delivered`. A malformed log trailer is also refused before the push: `event_commits` does not see the commit, so delivery reads `uncommitted` and `attempt` refuses it.
+- **After the push, the block is permanent.** That happens only when a publisher skipped `attempt`, or a person pushed by hand. From then on, `inspect_delivery`, `attempt` and workspace validation (and therefore `record-handoff`) all refuse. A later corrective commit does not help. An exact-commit `accept-external-commit` grant does not help either: `tests/test_spec_input_commits.py:343-349` pins that a malformed trailer cannot fall back to an input. The block can hit artifact commits and log commits.
+
+**GPT-6 is right that "treat it as an ordinary commit" does not work.** It moves the failure to `external_commit_prerequisites` (`:286`), which needs a user grant. It would also still refuse a log commit at `:131`, and it would hide which producer did the work.
+
+**The smallest correction:**
+- **v2.2.0, no code.** S1's native guests publish through `git` and `checkpoint_state.py attempt`, as the native contracts already require. Add one sentence to the Planner and Coder contracts: if `attempt` refuses the trailers of your own unpushed checkpoint, amend that commit and retry; it was never published. Optionally, make the refusal name the malformed trailer instead of saying "do not include unrelated commits", which suggests the wrong fix.
+- **Roadmap, both integrations.** Let the existing exact-commit `accept-external-commit` grant cover a pushed malformed commit that does not touch the task log. The commit is then honestly recorded as external input the user accepted, the Reviewer still sees its diff, and the producer republishes its hand-back checkpoint with correct trailers. That costs one user decision, in a case that needs a skipped step to arise. A pushed malformed **log** commit stays unrecoverable without repairing history. Accept that as a residual risk, because the Orchestrator's own `attempt` step prevents it.
+
+### R6 · Hand-backs and push outcomes: three states, kept separate
+
+**GPT-6 is right, and O10 and O26 are clarified rather than reversed.**
+1. **The guest produced an authentic return.** The launcher always keeps it, including after a nonzero CLI exit (O26).
+2. **The return passes workflow validation.** Diagnostics go back to the guest in the same turn.
+3. **Its checkpoints were delivered.** This is not implied by 1 or 2. Workspace validation already refuses to record an artifact hand-back whose checkpoint is not on the remote tip.
+
+So O10 means: keep the return and do not discard or block the turn over the push. The Orchestrator then follows the existing delivery recovery and records the return once delivery is established. My resume argument covers an ordinary failed push on the same branch. A diverged remote or an unknown outcome is reported as `uncertain` by `inspect_delivery`. For a diverged remote it rightly asks for direction instead of force-pushing; that is not presented as delivered. Whether an ordinary failed push should need a user decision before a retry is a shared-runtime question, so it belongs in the R4 audit and not in this commit.
+
+### R7 · Models and attribution: minimal but real
+
+**GPT-6 is right to separate three cases:**
+- **An accepted fallback.** Fable's automatic fallback is already an acknowledged limitation. Record the served model and continue.
+- **A naming or metadata difference.** Note it and continue.
+- **An unapproved substitution on an Architect or Reviewer assignment.** That review does not satisfy the accepted independent review. Keep it as evidence, and rerun the review on the accepted model, or ask the user to accept the substitute.
+
+S3 is refined accordingly: never abort mid-turn, and never let an unapproved model satisfy an independent-review gate.
+
+**Attribution comes from the channel, not from hashes.** The `handback` tool is served by the launcher's MCP server to the one guest process it launched for one invocation. A return arriving there comes from that turn, and the launcher rejects a return whose invocation fields differ from those it launched with. That is enough to tell that a return belongs to the active invocation.
+
+**Resume handles** store the session ID with the feature and the trigger/role. Resume only when those match; otherwise start fresh from the log and checkpoints (O9). A changed setting or a moved checkout does not refuse resume.
+
+### R8 · Best-effort stop: an honest residual risk
+
+**GPT-6 is right that my stop text overclaimed.** A surviving descendant could write after the working-tree check. Replace the sentence "any unexpected change is handed to the replacement writer or reverted through Git" with:
+
+> After ending the guest CLI, compare the working tree with the last delivered checkpoint, and give any unexpected change to the replacement writer or revert it through Git. Do not start a replacement writer while the launched process is still reported running. A rare descendant that survives the stop and writes later is an accepted residual risk. Later checkpoint diffs and the Reviewer can still show it, but nothing guarantees that.
+
+The "still running" check is the launcher's own process handle (`poll` after `kill`), the same on every platform. No containment framework is added.
+
+### R9 · Tests: keep the harness, adapted
+
+**GPT-6 is right; O37 is partly reversed.**
+- Delete only the tests that pin removed gates.
+- Keep `tests/native_codex_guest.py` as an opt-in regression harness, adapted to the thin launcher without `write_paths` and `checks`. It is test infrastructure that has already exercised real guests.
+- Add the real Orchestrator-driven run from [Testing-only](#testing-only), on Windows and macOS where available. Not having both platforms at once does not block the change.
+- Bounded waits for startup diagnostics, such as a version probe, are fine. Limits on work are not.
+
+### R10 · Remaining blockers to the thin launcher
+
+There are none. The design decisions are the permission configuration in R2, the attribution by channel in R7 and the stop text in R8. None needs new runtime machinery.
+
+### Severity changes
+
+| Item | Before | Now |
+| --- | --- | --- |
+| S1 permissions | `dontAsk` with "role-appropriate allowed tools" | The explicit allow lists in R2; read-only roles stay read-only by contract |
+| Protection of Orchestrator files | Contract only | Existing Git-level checks plus one contract sentence; the Claude deny rule is an optional accident guard |
+| O27 | "Outside the repository" | It lacks native shell autonomy; required-check reporting is unchanged |
+| O34 | Soften | Plain writer with no preconditions, delivered with the next log checkpoint |
+| O35 | Remove | **Keep** |
+| O37 | Replace the harness | Keep it, adapted, plus the real run |
+| Stop rule | Implied detection of later writes | Honest residual risk; no replacement writer while the process is known to be running |
+| Malformed trailers | Treat as ordinary commits | Caught before the push today; add a contract sentence to amend. Pushed non-log cases go to a roadmap item using the existing exact-commit grant |
+| Gate audit | Outcome-blocking stops only | Also keep every check that protects authoritative state, replay and resume |
