@@ -2,270 +2,305 @@
 
 Independent review of commit `9d9826b` ("feat: add Codex-hosted Claude Code delegation") on `v2.2.0-heterogeneous-agent-delegation`. The commit was checked against the [shared contract](shared-heterogeneous-delegation-contract.md), the [Codex-hosted proposal](proposal-v2.2.0-codex-hosted-delegation.md), the [Claude-hosted proposal](proposal-v2.2.0-claude-code-hosted-delegation.md), the [PoC findings](poc-multi-provider-delegation/poc-multi-provider-delegation-findings.md) and the [validation handoff](codex-hosted-validation.md). I read the actual code: the four `codex-hosted/` modules, the shared runtime and schema diffs, the native instruction changes, the tests and the opt-in native harness. I also ran the Windows suite and checked the local Claude Code 2.1.332 CLI help for the native flags the design depends on.
 
-**The bar for this review.** The bar is the one the user set: maximum autonomous work with minimal user time. The review and approval structure stays out of scope as a complexity target. User approvals of requirements, design and tasks, independent Architect review, explicit coding authorization, independent Reviewer evaluation, finding handling and final acceptance are the product, not overhead. Everything else had to justify itself on four counts: what concrete failure it prevents, how likely that failure is, how bad it would be, and whether normal agents or recovery would catch it anyway.
+This is the **second revision** of the review. The first version, from commit `64396c1`, was revised after the user's feedback, which is recorded below together with my response. Where the two disagree, this version supersedes the first.
+
+## The bar for this review
+
+**The purpose of the flow is a good outcome, not a protected process.** Correct software or a sound experiment comes from proper specifications, user approvals, independent review and a reviewed implementation. The approval and review structure is the product:
+- user approvals of requirements, design and tasks;
+- independent Architect review;
+- explicit coding authorization;
+- independent Reviewer evaluation;
+- finding handling;
+- final acceptance.
+
+It is not a complexity target, and nothing here weakens it.
+
+Everything else has to justify itself against one test. **Does it prevent a failure that is obvious from the code and would happen often, and that an agent could not simply handle in conversation?** If it does not, it should not stop the flow.
+
+The following do **not** justify a stop:
+- rare or hypothetical failures;
+- process anomalies such as an odd task-log entry, a mismatched hash or an unexpected HEAD;
+- anything Git checkpoints let the next pass revert;
+- anything the Reviewer would see in the diff.
+
+Each safeguard costs every normal run in time, tokens and stop risk. A stop is only worthwhile when the *outcome* is at stake, and then it should come as a question to the user.
+
+The flow must also behave the same on Windows, macOS and other platforms. **The only intended platform difference is Claude Code versus Codex.**
+
+## User feedback on the first version and my response
+
+| User's point | Response |
+| --- | --- |
+| **M1:** a 15-minute timeout that kills a 20-minute task defeats autonomy and makes the flow failure-prone. | **Agreed.** One clarification: the 15-minute, 3-minute and roughly 4-minute limits are *in the implementation* (`guest.py:488`, `guest_workspace.py:228-234`, `guest.py:348`, `guest_native.py:227-229`). I did not propose them; my finding was against them. But my first fix kept "a generous per-check limit", and that was still wrong. **Revised:** no hard timeouts of any kind. |
+| **M2:** requiring `.exe` commands is terrible, because the flow runs on more than Windows. | **Agreed.** The `.exe` requirement is the implementation's, at `guest.py:169-174` for checks and `guest.py:66` for the `claude`/`codex` binaries. My finding was against it. But my first fix only proposed resolving through `PATHEXT`, which kept the predeclared-command machinery. **Revised:** remove predeclared paths, predeclared checks and every `.exe` test entirely. |
+| **M3:** guests should simply use their own harness's tools, as a Haiku agent in Claude Code or a Luna agent in Codex naturally does. | **Agreed, and that is the root cause.** The implementation launches Claude with `--tools ""` (`guest_native.py:79`). That removes every native tool and substitutes a custom MCP workspace with reduced capabilities. The Codex helper likewise runs with its shell disabled (`guest_native.py:218-222`). **Revised:** M3 is not a separate fix. It disappears once guests keep their native tools (S1). |
+| **M4:** nothing should be platform-specific; a stop that leaves a process running is not the end of the world, because Git checkpoints let damage be reverted; stopping an active Coder is very rare. | **Agreed; this reverses my first recommendation.** I had proposed keeping the Windows Job Object and adding a POSIX process-group path. Both are platform-specific machinery for a rare manual event, and they burden every run. **Revised:** delete the Job Object and do not add process groups. Stop by ending the guest CLI process with the ordinary cross-platform process API. Accept that a stray descendant could survive; the next checkpoint diff or the Reviewer catches it, and Git reverts it. The contract amendment below says so. |
+| **S1–S3:** always use native tools; anything simpler and smoother is better. | **Agreed.** S1 now carries most of the review. S2 and S3 stand, and the new M5 extends the same reasoning to the remaining process-integrity stops. |
+| General: no rigorous scaffolding for rare cases; no hash checks; a task-log oddity does not matter; stop only for outcome failures. | **Agreed.** I re-ran the whole review against this rule. The revised verdict, findings, components, contract changes and tests below follow from it. Shared-runtime gates outside this commit are noted as a follow-up rather than findings, because the review was scoped to `9d9826b`. |
 
 ## Verdict
 
-**The workflow core is right. The guest execution layer is over-built and currently stalls ordinary work. Fix it before starting the Claude-hosted direction, so the second implementation does not copy it.**
+**The workflow core is right. The guest layer should be reduced to a thin, platform-neutral launcher for a guest that keeps its native tools. Do that before the Claude-hosted direction, so the second implementation does not copy the current shape.**
 
-- **The shared runtime is good and should stay as it is.** This covers the optional provider field, the version-update event, replay checks, atomic log writes and intermediate-Reviewer provider matching. It is small, matches the contract and is well tested.
-- **The approval structure is preserved.** I found no path that weakens it.
-- **Agent autonomy is not preserved.** A Claude guest Coder cannot choose its own files or checks, cannot search the codebase, and is killed after 15 minutes. A slow test run also kills the whole Coder turn. These are new restrictions that native Codex and Claude Coders do not have. The small fixture did not hit them, but a real feature would hit them early.
-- **About half of the new production code is a custom replacement for Claude Code's own tools and permission system.** Native flags available in the installed CLI (`--agent`, `--tools`, `--allowedTools`, `--permission-mode dontAsk`, `--restricted`) can enforce the same role boundaries with far less code. They also restore the capabilities that the custom layer removed.
-- **The guest route refuses to run on macOS.** The cause is that verified termination is implemented only with Windows Job Objects. I recommend a precise contract amendment that keeps the firm rule where the platform can verify termination, and otherwise uses best-effort termination with honest reporting.
+- **Approval structure: preserved.** I found no path that weakens it.
+- **Shared runtime: good, keep it.** This covers the optional provider field, the version-update event, replay checks, atomic log writes and intermediate-Reviewer provider matching. It is small, matches the contract and is tested.
+- **Guest layer: almost all of it fails the bar.** About 1,100 lines (`guest.py` 511, `guest_native.py` 241, `guest_process.py` 120, `guest_workspace.py` 237) mainly do four things:
+  - replace the guest's native tools with weaker custom tools;
+  - make the metadata-only Orchestrator predeclare Coder files and commands;
+  - impose hard timeouts;
+  - add Windows-only containment and a dozen integrity gates that stop the turn on process anomalies.
+
+  Each of these reduces autonomy or blocks a platform, and none protects the outcome beyond what the approvals and the Reviewer already do.
+- **What should remain, about 250–350 lines:**
+  - launch the native CLI with the real `flow-*` agent;
+  - check sign-in, without refusing over the environment;
+  - capture a schema-validated return through one `handback` tool;
+  - start a cross-provider helper;
+  - end the process when asked.
 
 ## Answers to the required questions
 
-1. **Does it preserve the core review and approval process?** Yes. Guest launch requires a current coding authorization for the current scope (`guest.py:142-146`). Planner can only draft an artifact once the upstream artifacts are approved (`guest.py:83-84`). Every return passes the existing `prepare_handoff` and workspace validation before the Orchestrator records it (`guest_workspace.py:217-220`, `guest.py:470-472`). Architect and Reviewer have no write tools. The guest runs under `dontAsk` with no prompts (`guest_native.py:79-80`), so it cannot approve anything on the user's behalf.
-2. **Does it preserve normal agent autonomy?** No, for Coder, and partly for Planner and the helpers. See findings M1–M3.
-3. **Is the runtime unnecessarily complicated?** Yes, in the guest workspace layer (S1). The launcher, return attribution, the `handback` tool, cross-provider helper invocation and Windows termination are justified.
+1. **Does it preserve the core review and approval process?** Yes.
+   - Guest Coder launch requires current coding authorization (`guest.py:142-146`).
+   - Planner drafting requires approved upstream artifacts (`guest.py:83-84`).
+   - Every return goes through `prepare_handoff` and workspace validation before recording.
+   - Architect and Reviewer have no write tools.
+   - The guest runs without permission prompts, so it cannot approve anything for the user.
+
+   The simplifications below keep all of this.
+2. **Does it preserve normal agent autonomy?** No. Guests lose their native tools, cannot choose their own files or commands, and are killed by timeouts (M1–M3).
+3. **Is the runtime unnecessarily complicated?** Yes, substantially (S1, M4, M5).
 4. **What should remain, be simplified or be removed?** See the [component table](#components).
-5. **Are any safeguards disproportionately brittle?** Yes: the hard timeouts (M1), predeclared paths and checks (M2), the `.exe`-only check commands (M2), refusing launch when environment overrides are present (S2), the exact tool-inventory match and the mid-turn model abort (S3), and the Windows-only launch (M4).
-6. **Should the contract or the Claude-hosted proposal change?** Yes: one stop amendment, one scope sentence and one requestor exception in the contract. The Claude-hosted proposal needs a short paragraph of engineering direction (see [Contract and proposal changes](#contract-and-proposal-changes)).
-7. **What must be corrected before the next implementation?** M1–M4 and the S1 design decision. Nothing in the shared runtime blocks the next implementation.
+5. **Are any safeguards disproportionately brittle?** Yes. These are the hard timeouts, predeclared scope, the `.exe` tests, Windows-only containment, the hash, HEAD and log-equality gates, the stops for delivery reconciliation, environment refusal, the exact tool-inventory match and the mid-turn model abort.
+6. **Should the contract or the Claude-hosted proposal change?** Yes. The contract needs four changes: a best-effort stop rule, a scope sentence, an outcome-over-process principle and the requestor exception. The Claude-hosted proposal needs a short engineering-direction paragraph.
+7. **What must be corrected before the next implementation?** Decide S1 and the contract changes, then remove M1, M2, M4 and M5 in the Codex-hosted code. Nothing in the shared runtime blocks the next implementation.
 
 ## Must fix
 
 ### M1 · Hard timeouts kill legitimate work
 
 **Evidence.**
-- The lead turn defaults to `--timeout 900`, 15 minutes (`guest.py:488`). `claude-guest.md` does not mention the flag, so the Orchestrator will use the default.
-- Each `run_check` has a 180-second limit. On timeout it touches the stop file, which **stops the entire guest turn, lead included** (`guest_workspace.py:228-234`).
-- The Claude helper turn is limited to 220 seconds (`guest.py:348`) and the Codex helper to 230 seconds (`guest_native.py:227-229`).
+- The lead turn defaults to `--timeout 900` (`guest.py:488`).
+- Each check has 180 seconds, and a timeout **stops the entire guest turn** (`guest_workspace.py:228-234`).
+- Helper turns have 220 seconds (`guest.py:348`) and 230 seconds (`guest_native.py:227-229`).
 
-**Consequence.** An ordinary Coder Green step over several tasks routinely runs longer than 15 minutes. Many real test suites and builds take longer than 3 minutes. On timeout the turn ends as `stopped`, unpublished edits are left in the worktree, and the Orchestrator has to reconcile and re-dispatch. Each retry hits the same limit again. This failure is near-certain on non-trivial features, and the fixture (one `label.py`) could not reveal it.
+**Consequence.** Ordinary Green steps, builds and test suites routinely exceed these limits. The turn ends as `stopped` with unpublished work, the Orchestrator re-dispatches, and the retry hits the same limit. The user returns hours later to a stalled flow. That is exactly the failure autonomy is meant to avoid.
 
-**Smallest fix.**
-- Remove the lead turn timeout, or make it very large; the host can stop the turn.
-- Give checks a generous per-check limit that the lead or runner can raise for a known slow suite.
-- **A check timeout must fail that check only, never the whole turn.** Reap the timed-out command's own process tree, which is possible because it ran inside the job, and return a timeout result.
-- Helper limits should follow the same rule.
+**Fix.** Remove every hard timeout. A long-running command simply runs. Native Claude and Codex roles have no such limits today, and none has been needed. A genuinely hung guest remains visible through its progress stream, and the user can stop it, which is the rare manual case.
 
-No new friction.
-
-### M2 · The metadata-only Orchestrator must predeclare Coder files and exact commands
+### M2 · Predeclared Coder files and commands, and `.exe`-only executables
 
 **Evidence.**
-- The Orchestrator must supply `write_paths` and `checks` before dispatch (`claude-guest.md`, "Dispatch and permissions"). Validation happens at `guest.py:127-146`.
-- The guest can write only within `write_paths` (`guest_workspace.py:97-99`) and can run only the predeclared check IDs (`guest.py:305-308`, `guest_workspace.py:222-224`).
-- Commands must resolve to a `.exe` (`guest.py:169-174`). That rejects `npm`/`npx` (`.cmd`), `gradlew.bat`, `mvn.cmd`, PowerShell scripts and many Windows tool shims.
+- The Orchestrator must supply `write_paths` and `checks` (`guest.py:127-146`). The guest can write only inside those paths and run only those check IDs (`guest_workspace.py:97-99`, `:222-224`).
+- Checks must resolve to an `.exe` (`guest.py:169-174`). The `claude` and `codex` binaries must also be `.exe` (`guest.py:66`).
 
-**Why it matters.**
-- The Orchestrator "never reads product patches, source/tests or spec/research bodies" (both `orchestrator.md`). The files a task touches and the project's test commands are in the design, the tasks and the code. The Orchestrator therefore has to guess, using broad subtrees and generic commands, or break its own boundary by reading bodies.
-- Under the existing contract, the Coder gives the runner "the exact command/selection" (Claude `coder.md:26`). The decision belongs to the Coder.
-- Every miss blocks the Coder with "outside the approved Coder scope" or "check is outside the accepted scope". That forces a yield, a new dispatch and a round trip, even though coding authorization already covers the approved tasks.
-- The Coder also cannot add a dependency, update a lockfile, run a code generator or run a formatter, because none of those is a "check".
+**Why it fails the bar.**
+- The Orchestrator does not read source, tests or specification bodies, so it cannot know which files a task touches or which commands the project uses. Every guess that misses forces a yield and a new dispatch.
+- Under the existing contract, the Coder chooses its own commands (Claude `coder.md:26`).
+- The restriction protects nothing real. The approved checks execute whatever code the Coder writes.
+- The `.exe` test fails on macOS and Linux everywhere, and on Windows for `npm`, `gradlew`, `mvn` and scripts.
 
-**The safeguard buys almost nothing.**
-- Under the authorized tasks the Coder writes test and source code, and the approved runner then executes that code with the user's OS permissions. An executable allowlist does not contain what the executable runs (see B below).
-- What really needs protecting is already protected separately by `write_allowed`. That covers the task log, `known-issues.md`, `.orchestrator-flow.json` and Planner documents (`guest_workspace.py:90-103`), plus checkbox-only edits to `tasks.md` (`:156-157`).
-- Independent Review of the cumulative diff from the baseline is the real outcome check.
+**Fix.** Remove predeclared paths, predeclared checks and every `.exe` test. Coding authorization covers the approved tasks; the Coder chooses its files and commands, exactly as a native Coder does. Find binaries with `shutil.which` and nothing more.
 
-**Smallest fix.**
-- Drop `write_paths` for Coder. Write scope becomes the workspace minus the protected files above.
-- Let the Coder pass the command to its runner at run time, as native Coders already do.
-- Resolve executables through `PATHEXT`, or run them through the platform shell for the runner, instead of requiring `.exe`.
-
-This removes friction and adds none. S1 achieves the same result more simply.
-
-### M3 · Guest roles lost core native capabilities
+### M3 · Guests lost their native tools
 
 **Evidence.**
-- Lead and explorer tools are `read`, `files`, `spec`, `diff` and `status` (`guest.py:212-221`). There is **no content search**.
-- `files` returns one listing clipped at 12,000 characters with no pagination (`guest_workspace.py:108-114`), so a medium repository is truncated.
-- Check output is the **first** 12,000 characters (`guest_workspace.py:235-237`). Test runners print failures and summaries at the end.
-- The runner evidence passed back to the lead is only `{check_id, exit_code}` (`guest.py:380-383`).
-- The guest has no web access, so `flow-explorer`'s "external documentation" and Planner research are unavailable.
-- The Codex helper runs with its shell disabled and only these MCP read tools (`guest_native.py:218-222`).
+- Claude runs with `--tools ""` (`guest_native.py:79`). In place of the native tools it gets custom `read`/`files`/`spec`/`diff`/`status`/`write`/`remove` tools, with these losses:
+  - no search;
+  - a listing clipped at 12,000 characters (`guest_workspace.py:108-114`);
+  - only the first 12,000 characters of check output (`:235-237`);
+  - single-substring text edits only;
+  - no shell and no web access.
+- The Codex helper runs with its shell disabled (`guest_native.py:218-222`).
 
-**Consequence.** Every role does worse work, more slowly. It reads files in 12-KB pages to find a symbol, misses failure output, and cannot research. The cost is lower deliverable quality, not a stall, but it applies to every feature.
+**Fix.** As the user says, a guest should use its own harness's tools. That is S1; there is no separate fix to make.
 
-**Smallest fix.** Use S1. If the MCP layer is kept, add a search tool and a paginated file listing, return the tail of the output, and include it in the runner evidence.
-
-### M4 · No macOS route
+### M4 · Platform-specific containment
 
 **Evidence.**
-- `run()` refuses to start off Windows (`guest.py:396`).
-- `Job` raises an error on POSIX (`guest_process.py:16-17`).
-- `subprocess.CREATE_NO_WINDOW` is used unconditionally (`guest.py:345`, `guest_native.py:50,229`); that attribute does not exist on POSIX.
-- The binaries must be `.exe` (`guest.py:66`).
+- The guest refuses to start off Windows (`guest.py:396`).
+- `guest_process.py` is a ctypes Windows Job Object that raises an error on POSIX (`:16-17`). It also adds a gate-byte launcher (`:98-120`) and a 10-second "still active" error (`:65-68`).
+- `CREATE_NO_WINDOW` is used unconditionally (`guest.py:345`, `guest_native.py:50,229`) and does not exist on POSIX.
 
-**Consequence.** The user also works on macOS, and there every Claude guest assignment is "unavailable" and needs direction. That is a whole configuration the feature cannot use.
+**Why it fails the bar.**
+- The machinery exists to verify that every descendant process has stopped after a manual stop. Manual stops are very rare.
+- If a descendant survived, Git checkpoints make the damage recoverable. The next writer's working-tree check or the Reviewer's diff would show it.
+- Every normal run pays for that rare case, in code, in platform coverage and in stop risk: for example, "still has active processes" ends the turn as blocked.
 
-**Smallest fix.**
-- Keep the Job Object on Windows; it is about 120 lines, works and is tested.
-- Add a POSIX path in about 20 lines: launch with `start_new_session=True`, stop with `os.killpg(SIGTERM → SIGKILL)` and confirm with `os.killpg(pgid, 0)`.
-- Make the creation flags and the `.exe` checks conditional on the platform.
-- Do **not** build a macOS containment subsystem.
-- This needs the contract amendment below, because a process group cannot catch children that deliberately call `setsid` themselves.
+**Fix.**
+- Delete `guest_process.py`.
+- Launch the guest CLI with a plain `subprocess.Popen` that is identical on every platform. Stop it with `terminate()`, then `kill()` if it does not exit.
+- Use no creation flags, or a flag only where it has a cosmetic purpose, guarded by `os.name`.
+- Accept a stray descendant as a recoverable, rare event (see the amended stop rule).
+
+### M5 · Process-integrity gates stop the flow on anomalies an agent could handle
+
+The guest layer stops or blocks the turn on many conditions that are not outcome failures:
+
+| Gate | Where | Revised handling |
+| --- | --- | --- |
+| Hash of the task log at launch must match before tools start | `guest.py:154`, `:263` | Remove |
+| The task log must be byte-identical during and at the end of the turn | `guest_workspace.py:84`, `guest.py:465` | Remove. If the Orchestrator recorded something meanwhile, the recorder sees it when the return is recorded. |
+| Branch and HEAD must equal launch values before every write | `guest_workspace.py:85-86` | Remove. The checkpoint and Reviewer diff show what changed. |
+| Prior delivery must be reconciled before dispatch, publish or return | `guest.py:118-119`, `:466-469`; `guest_workspace.py:188-190` | Report it, and let the role or the Orchestrator push or retry in conversation. Do not block the turn. |
+| Push failure or uncertain delivery raises and yields ownership | `guest_workspace.py:206-212` | With native tools, the Coder retries the push like a native Coder. Escalate only if it keeps failing. |
+| Path checks for symlinks, junctions, hardlinks, reserved names and invalid characters | `guest_workspace.py:28-77` | Remove, as S1 does. |
+| Attempt-number and recovery-gate re-derivation at launch | `guest.py:113-117` | Remove. The Orchestrator already decides dispatch. Keep only the checks the approval structure needs: coding authorization for Coder and approved upstream artifacts for Planner. |
+| Refusal over environment overrides; exact tool inventory; mid-turn model abort | `guest_native.py:28-43`, `:153-156`, `:160-164` | See S2 and S3. |
+
+**Keep one gate:** the handback validation. It returns diagnostics to the guest *inside the turn*, and the guest corrects them in conversation. That is the right pattern, and it should be the model for the rest: tell the agent what is wrong and let it fix it, instead of ending the turn.
 
 ## Simplify
 
-### S1 · Replace the custom workspace tools with native Claude Code tools and permission rules
+### S1 · Guests keep their native tools
 
-**What exists.** Claude runs with `--tools ""`, `--restricted`, `--strict-mcp-config` and an MCP server (`guest.py serve` plus `guest_workspace.py`). The server reimplements read, list, spec-read, diff, status, single-substring write, remove, commit/push, check execution and helper calls, with per-call validation of path, role and ownership.
+Launch the guest as the real agent, with its own harness's tools:
+- **Claude guest:** `claude -p --agent flow-<role>`, with the same tools that role has in the Claude-native flow.
+- **Codex guest or helper:** the same tools and settings a native Codex role of that kind gets.
 
-That is roughly 240 lines in `guest_workspace.py` plus the tool specs and dispatch in `guest.py`. It is also the source of M2 and M3: write is text-only with a single exact-substring replace, there is no binary file or executable bit, no directory removal, no search and no shell.
+Role boundaries come from what each native role already has:
 
-**What the installed CLI already provides** (`claude --help`, 2.1.332):
-- `--agent <agent>` runs the real `flow-*` agent as the session. The agents' own docs already use it (Claude `coder.md:48`).
-- `--tools` names exactly the built-in tools available.
-- `--allowedTools` and `--disallowedTools` take permission rules, including path patterns for `Read`/`Edit` and command patterns for `Bash`.
-- `--permission-mode dontAsk` denies anything not pre-allowed, with no automatic approval. That is the contract's "no borrowed authority".
-- `--restricted` ignores user and project settings, so the consumer's settings cannot widen what the guest can do.
-
-**Proposed shape.**
-
-| Role | Native tools | Enforcement |
+| Role | Native tools | Boundary |
 | --- | --- | --- |
-| Architect, Reviewer | `Read`, `Grep`, `Glob`, native `Agent` for `flow-explorer` and `flow-runner` | No edit tools and no `Bash`, so read-only is enforced by tool availability, not prompt text |
-| Planner | Read tools, plus `Edit`/`Write` allowed only on the feature's spec files and `research/` | Path permission rules |
-| Coder | Read tools, `Edit`, `Write`, `Bash` | Deny rules for the task log, `known-issues.md`, `.orchestrator-flow.json` and the Planner documents. This is the authority a Claude-hosted native `flow-coder` already has |
-| Explorer helper | Read tools plus `WebFetch`/`WebSearch` | Read-only tool set |
+| Architect, Reviewer, explorer | Read and search tools, web lookup, native helper agents | No edit tools, as in their native agent definitions |
+| Planner | Read tools plus edit tools | Writes its spec files and research, as native Planner does |
+| Coder | Read tools, edit tools and shell | Same authority as native `flow-coder`; Orchestrator-owned files are protected by its contract, as today |
 
-Keep a small MCP server for just three things native tools cannot do:
-- `handback`/`coordinate`, the schema-validated in-turn return. It is valuable, because the guest gets validator diagnostics and fixes them in the same turn.
-- `helper`, only for a **cross-provider** helper (a Claude lead starting a Codex helper). Same-provider Claude helpers use the native `Agent` tool, as in the Claude-native flow.
-- `question`/`progress`, if passive stream reading is not enough.
+`--permission-mode dontAsk` with role-appropriate allowed tools keeps "no borrowed authority": the guest cannot get approvals from the user.
 
-The Coder publishes with `git` and `checkpoint_state.py attempt`, exactly as Claude `coder.md:34` already specifies.
+Keep a small MCP server only for what native tools cannot do:
+- **`handback`/`coordinate`:** the validated in-turn return.
+- **`helper`:** only for a cross-provider helper. Same-provider helpers use the native `Agent` tool.
+- **`question`/`progress`:** only if reading the stream is not enough.
 
-**Tradeoff.** The guest Coder gets `Bash`, so prompt-level discipline replaces per-call path checks for edits made through shell commands. That is the same posture the user already accepts for Claude-native Coders, and Independent Review still checks the result.
+Checkpoints are published with `git` and `checkpoint_state.py`, as the native contracts already specify.
 
-**Net effect.** Most of `guest_workspace.py` and the tool plumbing go away. M2 and M3 disappear without special fixes, and the guest becomes the same agent the Claude-native flow uses.
+This removes most of `guest.py` and nearly all of `guest_workspace.py`, and it resolves M2 and M3.
 
 ### S2 · Strip conflicting environment variables instead of refusing to launch
 
-`authentic_environment` blocks launch if variables such as `ANTHROPIC_API_KEY`, `CLAUDE_CODE_EFFORT_LEVEL`, `ANTHROPIC_MODEL` or `OPENAI_API_KEY` are set (`guest_native.py:28-43`). Users commonly keep an API key in their environment for other tools. That would block every guest launch.
+`guest_native.py:28-43` refuses to launch when variables such as `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` or `OPENAI_API_KEY` are present. Many users keep these set for other tools. Remove them from the child's environment instead. The init event's `apiKeySource` still shows which sign-in was used.
 
-The goal, no silent paid-API route and no overridden model or effort, is met better by **removing those variables from the child environment**. The init check that `apiKeySource == "none"` (`guest_native.py:146`) then proves the plan sign-in was used. This makes the check stronger and removes a stop.
+### S3 · Relax the startup and mid-turn checks
 
-### S3 · Relax the brittle startup and mid-turn checks
-
-- **Tool inventory.** The init event must advertise exactly the expected tools (`guest_native.py:153-156`). Any Claude Code update that adds a default tool would block every launch. Require that the expected tools are present and that no unexpected *write- or exec-capable* tool is present; ignore the rest. Under S1 this becomes "the tools I named are present".
-- **Model.** Every assistant event's model is checked, and a mismatch aborts the turn mid-work (`guest_native.py:160-164`). The Claude protocol lists Fable's automatic fallback as an *acknowledged limitation* the user can accept. The bridge ignores that acceptance and kills the turn anyway. Check the model at init. Treat a later mismatch as a reported warning when a matching acknowledged limitation exists, and as an end-of-turn blocker otherwise, without discarding the turn's work.
+- **Tool inventory.** Do not require an exact advertised tool set (`guest_native.py:153-156`); any CLI update would break every launch. At most, check that the named tools are present.
+- **Model.** Do not abort mid-turn on a model change (`:160-164`). The Claude protocol already treats Fable's automatic fallback as an acknowledged limitation. Report the served model with the return and let the Orchestrator note it. Never discard the turn's work over it.
 
 ### Components
 
 | Component | Recommendation |
 | --- | --- |
-| Shared runtime changes (provider, version event, `advance-version`, `write_verified_log`, replay version checks, intermediate-Reviewer provider) | **Keep as is** |
-| `guest.py` launcher: eligibility re-check through the reducer, prompt and context, session and turn binding, resume handle, `handback` capture, final validation | **Keep, slimmed.** Remove the workspace tool specs and the `checks`/`write_paths` plumbing |
-| `guest.py` cross-provider `helper` tool | **Keep** for Claude-lead → Codex-helper only |
-| `guest_native.py`: CLI flags, sign-in check, stream parsing, Codex helper | **Keep, with S2/S3.** Let the Codex helper use its native sandbox (`-s read-only` for an explorer, `workspace-write` for a runner) with its shell enabled. That is real, cross-platform filesystem enforcement and needs less code than MCP-only tools |
-| `guest_process.py` Windows Job Object | **Keep, and add a POSIX process-group path** (M4) |
-| `guest_workspace.py` | **Mostly remove** (S1). Keep `validate_return`, moved into `guest.py` |
-| `claude-guest.md` | **Rewrite to match.** It should drop the request fields `write_paths`, `checks` and the `.exe` guidance |
+| Shared runtime changes: provider, version event, `advance-version`, `write_verified_log`, replay version checks, intermediate-Reviewer provider | **Keep as is** |
+| `guest.py` | **Reduce to the launcher:** build the prompt and context, keep the session and resume handle, run the `handback` tool and the cross-provider `helper`, and record the final return. Keep only the coding-authorization and approved-upstream checks. Remove the workspace tool specs, `write_paths`, `checks`, `.exe` tests, hashes, the log-equality and HEAD gates, delivery blocks and the timeout. |
+| `guest_native.py` | **Keep, slimmed:** the CLI invocation with native tools, stream parsing and sign-in reporting. Apply S2 and S3. Let the Codex helper keep its native tools and settings. Remove `CREATE_NO_WINDOW` and the timeout. |
+| `guest_process.py` | **Remove.** Use plain `Popen` with terminate/kill. |
+| `guest_workspace.py` | **Remove,** except `validate_return`, which moves into `guest.py`. |
+| `claude-guest.md` | **Rewrite to match.** Drop `write_paths`, `checks`, the `.exe` guidance and the stop-verification procedure. |
 
 ## Accept as-is
 
 ### A · Coder autonomy (preliminary concern)
 
-**Confirmed and upgraded to Must fix.** See M2.
+**Confirmed.** It is covered by M2 and S1.
 
 ### B · Helper commands run with normal OS permissions
 
-**Downgraded to accept.**
-
-Native Claude `flow-runner` and the Claude-native Coder run commands with the user's OS permissions today. The approved checks are the project's own tests and builds, which the authorized Coder is writing anyway. A filesystem or network sandbox is not an existing Orchestrator Flow guarantee for Claude-executed work, so this is not new authorization risk. The Job Object is honestly described as lifetime control only (`claude-guest.md`).
-
-The narrow difference is that Codex-native runners get Codex's sandbox and Claude-guest runners do not. The S1 table keeps that difference where it exists natively: a Codex helper uses its own sandbox.
+**Accept.** Native Claude runners and Coders already run commands with the user's OS permissions, and the checks are the project's own tests and builds. This is not a new risk, and adding a sandbox would be the kind of scaffolding this review argues against.
 
 ### C · `workflow-version-advanced` records requestor = Orchestrator
 
-**A legitimate exception; needs a one-line documentation fix.**
-
-The schema fixes actor and requestor to `Orchestrator` (`task_log_schema.json:2290-2291`), and replay enforces that pair (`workflow_protocol.py:494-495`). Three places say "Requestor is never Orchestrator": Codex `workflow-protocol.md:126`, Claude `workflow-protocol.md:153` and Claude `orchestrator.md:11`.
-
-The true cause of the event is the installation upgrade, not a user request or a role return. Writing `User` would falsely attribute the event to the user, so `Orchestrator` is the honest value. Add "except `workflow-version-advanced`" to those three sentences. It is not a correctness problem: the code is consistent with itself.
+**Accept; it is a legitimate exception.** The installation upgrade is the real cause of the event, so `Orchestrator` is the honest value. The code is consistent with itself (`task_log_schema.json:2290-2291`, `workflow_protocol.py:494-495`). Three sentences say the requestor is never Orchestrator: Codex `workflow-protocol.md:126`, Claude `workflow-protocol.md:153` and Claude `orchestrator.md:11`. Each needs "except `workflow-version-advanced`" so that an agent reading them is not confused.
 
 ### Other things checked and accepted
 
-- **Version update.** It is implemented as agreed:
-  - one event plus the top-level update (`validate_orchestrator_artifacts.py:201-216`);
-  - replay derives the effective version and requires the field to match (`workflow_protocol.py:54-60`, `:1008-1010`, the final check);
-  - committed checkpoints are checked against the version at their own position;
-  - providers require 2.2.0 or later (`validate_configuration`, `:261`);
-  - advancement waits for delivered checkpoints and a quiescent or not-started role (`resume_action`, `:1073-1081`).
+- **The version update is implemented as agreed:**
+  - one event plus the top-level update;
+  - replay derives the effective version;
+  - providers require 2.2.0 or later;
+  - advancement waits for a quiet point.
+- **Return attribution:** the wrapper comes from the `handback` tool input and names the session and turn. That covers the PoC's false-success case with little code. Keep it.
+- **Wrapper relay:** the Orchestrator relays the wrapper to `record-handoff`, matching native Codex returns.
+- **Same-provider behaviour:** with no `provider` set, existing configurations resolve as before (`workflow_protocol.py:255-259`).
 
-  The atomic `os.replace` write (`:264`) is a quiet improvement.
-- **Return attribution.** The wrapper comes from the validated `handback` tool input and must carry `context_id` equal to the Claude session (`guest.py:463-464`, `guest_native.py:188-191`). The result must name the exact submitted turn (`guest_native.py:200-201`). A runner's check evidence is written by the tool server, not reported by the model (`guest.py:380-383`, `:355-359`). This covers the PoC's false-success case with little code.
-- **The launcher re-checks eligibility through the existing reducer** (`guest.py:107-119`): correct role and trigger, attempt number, recovery gate, delivered checkpoints. This is cheap reuse rather than new state, so it is fine.
-- **The log must not change during a guest turn** (`guest.py:465`). This is consistent with single-writer ownership. If the Orchestrator records a user decision mid-turn, the return needs reconciliation. That is rare and recoverable.
-- **The Orchestrator relays the wrapper JSON to `record-handoff`.** This matches how native Codex returns are handled. The bridge already validated it, so a relay error would fail recording visibly.
-- **Same-provider behaviour.** `Replay.assignment` returns the resolved provider as `platform` and strips `provider` from the settings (`workflow_protocol.py:255-259`). With no `provider` set, existing configurations resolve exactly as before, and the existing suite passes.
+### Follow-up outside this commit
+
+The user's rule — no hash checks, and no stops over task-log oddities — also applies to parts of the **v2 shared runtime**, which predate this commit. One example is the relocation hash check at `validate_orchestrator_artifacts.py:145-151`. More generally, validator diagnostics can block recording when the outcome is fine.
+
+That audit is outside this review's scope. I recommend adding it to the [roadmap](../future-improvements/roadmap.md) as a separate item:
+- classify each validator and replay gate as *fixed in conversation*, *warning* or *outcome-blocking*;
+- keep only the outcome-blocking gates as stops.
+
+It should not delay the Codex-hosted fixes.
 
 ## Testing-only
 
-**What the native evidence establishes.**
-- On Windows, a real Claude Code CLI guest can run each lead role through this bridge.
-- It can publish real checkpoints and return wrappers that the shared recorder accepts.
-- It can call a real Codex explorer, with the provider coming from the host-relative default.
-- The Job Object stops a nested check's child process.
-
-That is solid evidence for the transport, attribution, recording and termination.
+**What the native evidence establishes.** A real Claude Code guest ran each lead role on Windows through the bridge. It published checkpoints, returned wrappers the shared recorder accepts, and called a Codex explorer. That is good evidence for launching, attribution and recording.
 
 **What it does not establish.**
-- **That a real Codex Orchestrator can follow `claude-guest.md`.** `tests/native_codex_guest.py` is a Python harness acting as the Orchestrator. It writes each request itself, including `write_paths=("label.py", "test_label.py")` and a hand-chosen `checks` command (`:238-246`). It never shows an Orchestrator choosing those from metadata alone, which is exactly the question in M2.
-- **Anything about scale.** A single-function fixture cannot reach the timeouts, list truncation or missing search behind M1 and M3.
+- **That a real Codex Orchestrator can follow `claude-guest.md`.** `tests/native_codex_guest.py` writes each request itself, including the hand-chosen `write_paths` and `checks` (`:238-246`).
+- **Anything about realistic scale.** A one-function fixture cannot reach the timeouts or the tool limits.
 
-**The seven Windows failures.** I reproduced them. All are in `test_claude_runtime.ClaudeStartupCheckTests`, and this commit changes neither `tests/test_claude_runtime.py` nor `check_claude_code.py`. They are therefore independently established as **not regressions from this commit**. The causes differ:
-- Most come from POSIX shell-script fake binaries (`[WinError 193] %1 is not a valid Win32 application`).
-- One reflects a **real Windows gap** in production code: `check_claude_code.py:73` hard-codes `.venv/bin/python`, but a Windows venv uses `Scripts\python.exe`. The Claude skill's documented commands use `bin/python` throughout.
+**The seven Windows failures.** They are pre-existing and not regressions; this commit does not change their files. All are in `test_claude_runtime.ClaudeStartupCheckTests`:
+- Most come from POSIX shell-script fake binaries (`WinError 193`).
+- One reflects a real platform gap: `check_claude_code.py:73` hard-codes `.venv/bin/python`, while a Windows venv uses `Scripts\python.exe`.
 
-That gap does not matter for this direction. It **does matter for the Claude-hosted direction on Windows**, where the Claude startup check and recording commands must work.
+The same platform-neutral rule applies here. Fix that path, and the documented `bin/python` commands, before testing the Claude-hosted direction on Windows.
 
-**Recommended additional tests.** Only two, both to resolve real uncertainty:
-1. After M1–M3 or S1, **one real Codex-Orchestrator-driven run** of a small but realistic feature. The repository should have more than one module, a test command that is a `.cmd` or a script on Windows, and a check that takes longer than 3 minutes. Run it once on Windows and once on macOS. This tests the instructions and the autonomy fixes together. Do not add more fixture permutations.
-2. A unit test that a timed-out check reports a check failure and leaves the lead running (M1).
+**Recommended testing.** One test only:
+
+> After the simplification, run one real Codex-Orchestrator-driven feature on a small but realistic project, once on Windows and once on macOS.
+>
+> The project should have more than one module, a test command that is a script or wrapper, and a check that takes longer than a few minutes. Judge the run by the outcome: an approved, reviewed and working feature without user intervention beyond the approvals.
+
+The first version's timeout unit test is withdrawn, because there are no timeouts to test.
 
 ## Contract and proposal changes
 
 ### Shared contract
 
-**1. Stop rule, amended for proportion.** The current text says "verify that all relevant guest processes, commands and helpers have ceased executing". The proposed replacement:
+**1. Stop rule: best effort, recoverable through Git.** Replace "verify that all relevant guest processes, commands and helpers have ceased executing" with:
 
-> Before declaring a guest stopped, releasing conflicting ownership or starting a replacement writer, terminate the guest's process tree with the platform's native mechanism and confirm termination where the platform can report it. Where it cannot fully confirm, report the uncertainty, and check the working tree against the last delivered checkpoint before the replacement writer starts. An interrupted turn alone still establishes nothing.
+> To stop a guest, end the guest CLI process with the ordinary process API on every platform. Do not require platform-specific verification that every descendant has ended. Before a replacement writer starts, compare the working tree with the last delivered checkpoint; any unexpected change is handed to the replacement writer or reverted through Git. Interrupting a turn without ending the process is not a stop.
 
-What this trades:
-- **Kept:** the firm part, that an interrupted turn is not a stop. The PoC proved that hazard, and the Windows path still verifies termination fully.
-- **Relaxed:** on platforms without job accounting, a child that deliberately calls `setsid` could survive and write later. That is rare in practice, because it requires daemonizing test or build tooling. It would also show up as an unexpected working-tree change at the next checkpoint or in the Reviewer's diff.
-- **Gained:** macOS works with about 20 lines of code instead of a second containment subsystem.
-
-Manual cancellation of an active guest is itself rare, so this relaxation is proportionate.
+What this trades: a rare stray descendant could write after the stop. The next writer's working-tree check, the checkpoint diff or the Reviewer shows it, and Git reverts it. In exchange, no platform-specific containment is needed, and every platform behaves the same.
 
 **2. Scope sentence.** Add to "Role authority and Git ownership":
 
-> Coding authorization covers the approved tasks. The guest Coder chooses its files, checks and ordinary implementation commands within them, as a native Coder does. Enforce read-only roles through tool availability and protect Orchestrator- and Planner-owned files. Do not require the Orchestrator to predeclare implementation paths or commands.
+> Coding authorization covers the approved tasks. A guest role uses its own harness's native tools with the same authority as the native role. The guest Coder chooses its files, checks and commands. Do not require the Orchestrator to predeclare implementation paths or commands.
 
-Without this sentence, "the Orchestrator's authorized scope" reads as though path and command allowlists were required, which is how M2 arose.
+**3. Outcome over process.** Add a short principle to the contract:
 
-**3. Requestor exception.** In both protocols, and in the contract's version paragraph if it repeats the rule, add one clause: `workflow-version-advanced` has requestor `Orchestrator`.
+> Safeguards guard the outcome and the approval and review structure. Process anomalies, such as a changed log, an unexpected HEAD, a failed push or a model fallback, are reported to the agent or the Orchestrator and handled in conversation. They stop the flow only when they put the outcome at stake, and then as a question to the user. Hard time limits are not used.
+
+**4. Requestor exception.** The `workflow-version-advanced` event has requestor `Orchestrator`. Add this in both protocols, and in the contract if it repeats the rule.
 
 ### Claude-hosted proposal
 
 Add a short "Engineering direction from the first implementation" paragraph:
-- **Native permissions.** Use the Codex guest's native sandbox and approval controls for role boundaries: `read-only` for Architect, Reviewer and explorers, `workspace-write` for Planner and Coder, with no approval auto-reviewer. Do not port the Codex-hosted MCP workspace layer. The Codex sandbox is real and cross-platform, which no custom tool layer can match.
-- **No predeclared scope.** No predeclared Coder paths or commands.
-- **No hard turn timeouts.** A check timeout fails only that check.
-- **Stop.** Use an isolated `app-server` per delegation, terminated through the same Windows Job Object or POSIX process group, under the amended stop rule. The Claude integration keeps its own copy of the small process module, since integrations do not share runtime files by reference.
-- **Return.** Keep the shared recorder path. Capture the wrapper from the schema-constrained turn result, or from a single `handback`-style tool if in-turn validation feedback proves valuable.
-- **Windows prerequisite.** Fix the Claude startup check and the documented `.venv/bin/python` commands for the Windows venv layout before Windows native tests of this direction.
+- **Native tools.** The Codex guest keeps its native tools and the same settings a native Codex role of that kind uses. Do not port the MCP workspace layer.
+- **No predeclared scope.** The Orchestrator does not predeclare paths or commands.
+- **No hard timeouts.**
+- **Stop.** End the guest process with the ordinary process API, under the best-effort stop rule. Use no Job Objects or process groups.
+- **Platform-neutral.** Use identical code paths on Windows and macOS, with binaries found through `PATH`. Fix the Claude skill's Windows venv paths first.
+- **Return.** Keep the shared recorder path and a single validated `handback`, with diagnostics fixed in conversation.
 
 ## Severity summary
 
-| Item | Class | Blocks next implementation? |
+| Item | Class | Blocks the next implementation? |
 | --- | --- | --- |
-| M1 hard timeouts, a check timeout kills the lead | Must fix | Yes |
-| M2 predeclared Coder paths and commands, `.exe`-only checks | Must fix | Yes, as a design decision |
-| M3 no search, truncated listings, head-only check output, no web | Must fix (S1 resolves it) | Yes, as a design decision |
-| M4 Windows-only guest launch | Must fix, with the contract amendment | Yes, for the contract amendment |
-| S1 native tools instead of the custom MCP workspace | Simplify | Decide before the Claude-hosted work |
-| S2 strip environment overrides instead of refusing | Simplify | No |
-| S3 exact tool inventory, mid-turn model abort | Simplify | No |
-| A Coder autonomy | Confirmed (M2) | — |
+| M1 hard timeouts | Must fix: remove them all | Yes |
+| M2 predeclared paths and checks, `.exe` tests | Must fix: remove them | Yes |
+| M3 guests lost their native tools | Must fix, through S1 | Yes, as a design decision |
+| M4 Windows-only containment | Must fix: delete it and use plain terminate/kill | Yes, with the stop-rule amendment |
+| M5 process-integrity stops | Must fix: remove them or report and continue | Yes, with the outcome-over-process principle |
+| S1 native tools; thin MCP only for return and cross-provider helper | Simplify | Decide before the Claude-hosted work |
+| S2 strip environment overrides | Simplify | No |
+| S3 tool inventory and model abort | Simplify | No |
+| A Coder autonomy | Confirmed (M2, S1) | — |
 | B helper OS permissions | Accept | No |
-| C version-event requestor | Accept, with a one-line documentation fix | No |
-| Shared runtime and version update | Accept, good | No |
-| Seven Windows test failures | Testing-only, not a regression; one exposes a real Windows venv-path gap relevant to the Claude-hosted direction | No |
-| Real Codex-Orchestrator-driven run on Windows and macOS | Testing-only | After the fixes |
+| C version-event requestor | Accept, with a one-line wording fix | No |
+| Shared runtime and version update | Accept | No |
+| Shared-runtime gate audit (no hash checks, outcome-only stops) | Roadmap follow-up | No |
+| Seven Windows test failures | Testing-only; not a regression. Fix the venv path before Claude-hosted Windows tests | No |
+| One real Codex-Orchestrator-driven run on Windows and macOS | Testing-only | After the fixes |
