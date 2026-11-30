@@ -173,11 +173,28 @@ def helper_thread(server, kind, settings, workspace):
         raise ValueError("Codex App Server did not apply the requested helper sandbox and approval settings.")
     if Path(thread["cwd"]).resolve() != workspace.resolve() or thread["modelProvider"] != "openai":
         raise ValueError("Codex App Server did not select the intended checkout and first-party provider.")
-    if ("model" in params and thread["model"] != model
-            or "model_reasoning_effort" in params["config"] and thread.get("reasoningEffort") != effort):
-        raise ValueError(f"Codex helper settings differ from the accepted assignment: "
-                         f"{thread['model']}, effort {thread.get('reasoningEffort')}.")
     return thread
+
+
+def same_setting(requested, reported):
+    return isinstance(reported, str) and requested.strip().casefold() == reported.strip().casefold()
+
+
+def helper_settings(settings, thread):
+    mismatch = False
+    notices = []
+    for name, requested, reported in (("model", settings["model"], thread["model"]),
+                                      ("effort", settings["reasoning_effort"], thread.get("reasoningEffort"))):
+        if requested in {"platform_default", "not_supported"} or requested == reported:
+            continue
+        if same_setting(requested, reported):
+            notices.append(f"Codex reported {name} {reported!r} for {requested!r} (case or spacing difference).")
+        elif name == "effort" and reported is None:
+            notices.append(f"Codex did not report effective effort for the requested {requested!r}.")
+        else:
+            mismatch = True
+            notices.append(f"Codex reported {name} {reported!r} instead of the accepted {requested!r}.")
+    return mismatch, notices
 
 
 def clip(text, limit):
@@ -221,7 +238,8 @@ def helper_turn(server, thread, prompt):
                         answer = clip(item["text"], 1800)
                         final_answer = phase == "final_answer"
             elif method == "model/rerouted":
-                rerouted_model = clip(params["toModel"], 120)
+                if not same_setting(thread["model"], params["toModel"]):
+                    rerouted_model = clip(params["toModel"], 120)
             elif method in {"error", "warning", "guardianWarning"} and len(notices) < 5:
                 notices.append(clip(params.get("message") or (params.get("error") or {}).get("message", method), 300))
     except InterruptedError as exc:
@@ -230,9 +248,10 @@ def helper_turn(server, thread, prompt):
     except (ValueError, OSError) as exc:
         notices.append(clip(str(exc), 300))
     if rerouted_model:
-        notices.append(f"Model rerouted to {rerouted_model}. Accepted-model evidence is unverified.")
+        notices.append(f"Model rerouted to {rerouted_model}. This turn does not satisfy the accepted model assignment.")
     return {"turn_status": status, "report": answer, "commands": commands, "command_event_count": command_count,
-            "refusals": server.refusals, "refusal_count": server.refusal_count, "notices": notices}
+            "refusals": server.refusals, "refusal_count": server.refusal_count, "notices": notices,
+            "settings_mismatch": rerouted_model is not None}
 
 
 def codex_helper(explicit, kind, settings, prompt, workspace, cancelled=lambda: False):
@@ -245,6 +264,13 @@ def codex_helper(explicit, kind, settings, prompt, workspace, cancelled=lambda: 
     with AppServer(binary, workspace, env, cancelled) as server:
         server.initialize()
         thread = helper_thread(server, kind, settings, workspace)
-        result = helper_turn(server, thread, context + "\n" + prompt)
+        mismatch, notices = helper_settings(settings, thread)
+        if mismatch:
+            result = {"turn_status": "blocked", "report": "", "commands": [], "command_event_count": 0,
+                      "refusals": server.refusals, "refusal_count": server.refusal_count, "notices": notices,
+                      "settings_mismatch": True}
+        else:
+            result = helper_turn(server, thread, context + "\n" + prompt)
+            result["notices"][:0] = notices
     return {"account": "chatgpt", "model": thread["model"], "effort": thread.get("reasoningEffort"),
             "sandbox": thread["sandbox"]["type"], "approval_policy": "never", "approval_reviewer": "user", **result}

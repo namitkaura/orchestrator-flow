@@ -73,7 +73,7 @@ def serve(log_path, invocation, routes, codex, capture, workspace):
                     finally:
                         if confirmed:
                             active.unlink(missing_ok=True)
-                    failed = report["turn_status"] != "completed"
+                    failed = report["turn_status"] != "completed" or report["settings_mismatch"]
                     message = json.dumps(report, ensure_ascii=False, separators=(",", ":"))
                 else:
                     raise ValidationError("Unknown tool")
@@ -123,7 +123,7 @@ def stop_helper(scratch):
     deadline = time.monotonic() + 8
     while (scratch / "helper-running").exists():
         if time.monotonic() >= deadline:
-            raise ValueError("Codex App Server exit is unconfirmed; reconcile helper liveness before conflicting work.")
+            return "Codex App Server exit is unconfirmed; reconcile helper liveness before conflicting work."
         time.sleep(0.1)
 
 
@@ -189,9 +189,15 @@ def run(args):
                        json.dumps(invocation), json.dumps(routes), args.codex_bin or "", str(capture), str(workspace)]
             mcp = {"mcpServers": {"orchestrator_flow": {"command": command[0], "args": command[1:]}}}
         argv = claude_command(binary, role, route["assignment"], session, bool(resume), routes, mcp)
-        before_stop = (lambda: stop_helper(scratch)) if any(route["platform"] == "codex" for route in routes.values()) else None
+        helper_stop_warning = None
+
+        def before_stop():
+            nonlocal helper_stop_warning
+            helper_stop_warning = stop_helper(scratch)
+
+        has_codex_helpers = any(route["platform"] == "codex" for route in routes.values())
         code, stopped, observed = native_turn(argv, env, workspace, text, scratch, args.stop_file,
-                                              before_stop=before_stop)
+                                              before_stop=before_stop if has_codex_helpers else None)
         session = observed.get("session") or session
         if helper and observed.get("result"):
             emit(event="helper_return", report=observed["result"], observed=observed["models"])
@@ -200,9 +206,14 @@ def run(args):
             mismatch = models_differ(route["assignment"]["model"], observed["models"])
             emit(event="handoff", **reported, session=session, resume={**binding, "session": session},
                  observed=observed["models"], exit_code=code,
-                 review_model_mismatch=mismatch and invocation["role"] in {"Architect", "Reviewer"})
-            if reported["validated"] and not stopped:
+                 review_model_mismatch=mismatch and invocation["role"] in {"Architect", "Reviewer"},
+                 **({"helper_stop_warning": helper_stop_warning} if helper_stop_warning else {}))
+            if reported["validated"] and not stopped and not helper_stop_warning:
                 return 0
+        if helper_stop_warning:
+            emit(event="blocked", message=helper_stop_warning, exit_code=code, session=session,
+                 resume={**binding, "session": session})
+            return 1
         if stopped:
             emit(event="stopped", exit_code=code, session=session, resume={**binding, "session": session})
             return 2

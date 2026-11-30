@@ -1,7 +1,7 @@
 """Shared version and provider semantics, plus guest attribution and stop guards."""
 from copy import deepcopy
-from contextlib import nullcontext
-from io import BytesIO
+from contextlib import nullcontext, redirect_stdout
+from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1] / ".codex/skills/orchestrator-flow"
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "codex-hosted")]
 from app_server import AppServer
 from guest_native import claude_command, codex_helper, helper_turn, models_differ, native_turn
-from guest import handback, identity
+from guest import handback, identity, run as run_guest
 from validate_orchestrator_artifacts import prepare_handoff, prepare_version_advance
 from workflow_artifacts import ValidationError, validate_capability
 from workflow_protocol import replay, resume_action
@@ -146,8 +146,8 @@ class NativeBoundariesTests(unittest.TestCase):
     def test_codex_helper_checks_settings_and_keeps_command_evidence_separate(self):
         workspace = Path("consumer checkout").resolve()
         settings = {"model": "gpt-6-luna", "reasoning_effort": "medium"}
-        thread = {"thread": {"id": "thread"}, "cwd": str(workspace), "model": "gpt-6-luna",
-                  "modelProvider": "openai", "reasoningEffort": "medium", "approvalPolicy": "never",
+        thread = {"thread": {"id": "thread"}, "cwd": str(workspace), "model": "GPT-6-LUNA",
+                  "modelProvider": "openai", "reasoningEffort": None, "approvalPolicy": "never",
                   "approvalsReviewer": "user", "sandbox": {"type": "workspaceWrite", "networkAccess": False}}
         server = self.app_server(workspace, [
             {"id": 1, "result": {}},
@@ -181,10 +181,50 @@ class NativeBoundariesTests(unittest.TestCase):
         self.assertEqual(sent[5]["result"], {"decision": "decline"})
         self.assertEqual(sent[6]["result"], {"action": "decline"})
         self.assertEqual(result["turn_status"], "completed")
+        self.assertEqual(result["model"], "GPT-6-LUNA")
+        self.assertIsNone(result["effort"])
+        self.assertFalse(result["settings_mismatch"])
+        self.assertIn("case or spacing difference", result["notices"][0])
+        self.assertIn("did not report effective effort", result["notices"][1])
         self.assertEqual(result["command_event_count"], 2)
         self.assertEqual([command["exit_code"] for command in result["commands"]], [0, 7])
         self.assertEqual(result["refusal_count"], 2)
         self.assertNotIn("raw-stream-only", json.dumps(result))
+
+    def test_material_helper_settings_mismatch_reports_observed_values_without_running_a_turn(self):
+        workspace = Path.cwd()
+        settings = {"model": "gpt-6-luna", "reasoning_effort": "medium"}
+        for model, effort in (("other-model", "medium"), ("gpt-6-luna", "high")):
+            with self.subTest(model=model, effort=effort):
+                thread = {"thread": {"id": "thread"}, "cwd": str(workspace), "model": model,
+                          "modelProvider": "openai", "reasoningEffort": effort, "approvalPolicy": "never",
+                          "approvalsReviewer": "user", "sandbox": {"type": "readOnly", "networkAccess": False}}
+                server = self.app_server(workspace, [
+                    {"id": 1, "result": {}},
+                    {"id": 2, "result": {"account": {"type": "chatgpt"}}},
+                    {"id": 3, "result": thread},
+                ])
+                with patch("guest_native.native_cli", return_value=("codex", {})), patch(
+                        "guest_native.AppServer", return_value=nullcontext(server)), patch("guest_native.helper_turn") as turn:
+                    result = codex_helper("codex", "explorer", settings, "Inspect the fixture.", workspace)
+                turn.assert_not_called()
+                self.assertEqual((result["model"], result["effort"]), (model, effort))
+                self.assertEqual(result["turn_status"], "blocked")
+                self.assertTrue(result["settings_mismatch"])
+                self.assertIn("instead of the accepted", result["notices"][0])
+
+    def test_mid_turn_model_substitution_preserves_evidence_and_marks_assignment_mismatch(self):
+        server = self.app_server(Path.cwd(), [
+            {"id": 1, "result": {"turn": {"id": "turn", "status": "inProgress"}}},
+            {"method": "model/rerouted", "params": {"threadId": "thread", "turnId": "turn", "toModel": "other-model"}},
+            self.item("turn", {"type": "agentMessage", "phase": "final_answer", "text": "Captured evidence"}),
+            {"method": "turn/completed", "params": {"threadId": "thread", "turn": {"id": "turn", "status": "completed"}}},
+        ])
+        result = helper_turn(server, {"thread": {"id": "thread"}, "model": "gpt-6-luna"}, "Read the fixture.")
+        self.assertEqual(result["report"], "Captured evidence")
+        self.assertEqual(result["turn_status"], "completed")
+        self.assertTrue(result["settings_mismatch"])
+        self.assertIn("other-model", result["notices"][0])
 
     def test_turn_status_and_missing_command_evidence_remain_distinct(self):
         for status in ("completed", "failed"):
@@ -251,6 +291,43 @@ class NativeBoundariesTests(unittest.TestCase):
             self.assertTrue(marker.exists())
             self.assertTrue(stopped)
             self.assertNotEqual(code, 0)
+
+    def test_unconfirmed_helper_stop_preserves_validated_handback_and_blocks_conflicting_work(self):
+        flow = Flow()
+        flow.log["workflow_version"] = "2.2.0"
+        flow.override("/capability/roles/planner", {"provider": "claude-code", "model": "haiku",
+                                                   "reasoning_effort": "medium"})
+        previous = deepcopy(flow.log)
+        wrapper = flow.spec_output("requirements")
+        invocation = identity(wrapper["context"])
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log, request = root / "task_log.json", root / "request.json"
+            log.write_text(json.dumps(previous), encoding="utf-8")
+            request.write_text(json.dumps({"invocation": invocation, "context": "Test fixture."}), encoding="utf-8")
+            args = SimpleNamespace(workspace=root, log=log.name, request=str(request), stop_file=None,
+                                   claude_bin=None, codex_bin=None, claude_skill=None, claude_python=None)
+
+            def complete_turn(argv, env, cwd, text, scratch, stop_file, before_stop):
+                handback(log, invocation, scratch / "handback.json", wrapper)
+                (scratch / "helper-running").touch()
+                with patch("guest.time.monotonic", side_effect=[0, 9]):
+                    before_stop()
+                self.assertTrue((scratch / "helper-stop").is_file())
+                return 0, False, {"models": ["haiku"]}
+
+            output = StringIO()
+            with patch("guest.signed_in", return_value=("claude", {})), patch(
+                    "guest.native_turn", side_effect=complete_turn), redirect_stdout(output):
+                self.assertEqual(run_guest(args), 1)
+            captured, blocked = map(json.loads, output.getvalue().splitlines())
+            self.assertEqual(captured["event"], "handoff")
+            self.assertTrue(captured["validated"])
+            self.assertEqual(captured["wrapper"], wrapper)
+            self.assertEqual(blocked["event"], "blocked")
+            self.assertEqual(blocked["message"], captured["helper_stop_warning"])
+            self.assertIn("before conflicting work", blocked["message"])
+            self.assertEqual(json.loads(log.read_text()), previous)
 
 
 if __name__ == "__main__":
