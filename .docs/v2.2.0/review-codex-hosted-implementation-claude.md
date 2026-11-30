@@ -583,18 +583,21 @@ The tests cover both fixes. Codex's native runs showed three things:
 
 The mismatch case used a simulated hand-back, which is enough to verify how the host reacts.
 
-### Open check
+### Open check: resolved (`123203b`, `4c06666`)
 
-On the test Windows machine, the Codex CLI fails before running any command: "registered Core process has no package identity". It fails the same way standalone, so the cause is the local Codex installation, not the launcher. The helper chose the right checkout, and the Orchestrator-coordinated fallback returned real evidence.
+The Windows failure came from the launch context, not from the local installation or the launcher's design. Codex Desktop sets `CODEX_WINDOWS_REGISTERED_CORE=1` for its packaged runtime, and the nested helper inherited it. The standalone CLI cannot run in registered-Core mode, so it failed before starting a command. The same binary ran normally with the variable unset. A later "Access is denied" result came from the test fixture: Python 3.13 creates private Windows temporary folders that the sandbox account cannot open.
 
-Verify the direct Codex helper as part of the planned Orchestrator-driven run on Windows and macOS. It does not block the Claude-hosted implementation.
+The launcher now keeps the variable only when the helper is the program named in `CODEX_APP_RUNTIME_CLI_PATH`, and omits it otherwise. The rule has no install path or Windows-only check. A real Codex Desktop → Claude Architect → Codex helper run verified the boundaries:
+- the explorer read its file and could not write;
+- the runner wrote inside the workspace and was denied outside it;
+- an intentional `exit 7` came back as 7.
 
 ## Final disposition
 
 - **Accepted.** The simplified native-agent architecture at `f9d5779` is accepted with no blocking findings left. The GPT-6 review and this review agree.
 - **Read-only roles.** Architect, Reviewer and explorer have their normal native Bash again. Reviewer runs its own check helper with no Orchestrator in between.
-- **Codex helpers.** They receive the consumer repository explicitly through `-C`, with Git's repository check still in force.
+- **Codex helpers.** They run through Codex App Server with the consumer checkout as the thread's working folder, a read-only or workspace-write sandbox, approvals `never` and network off.
 - **Model mismatch.** A real Codex Orchestrator held back a simulated wrong-model review and recorded no invalid approval.
-- **Tests.** The full Windows suite passed: 202 of 202.
-- **Open, nonblocking.** The direct Codex helper route is unverified because of the Windows Codex CLI process-identity failure, which was reproduced independently. The Orchestrator-coordinated fallback returned real evidence. Verify the direct route on macOS, or once the Windows CLI issue is fixed. This does not block the Claude Code-hosted implementation.
+- **Tests.** The full Windows suite passed: 202 of 202 at `f9d5779` and 207 of 207 at `f636836`. At `4c06666`, the 15 delegation tests pass here; Codex reported the full suite at 208 on `123203b`.
+- **Direct Codex helper verified.** It works from Codex Desktop on Windows as of `4c06666`, which passes the Desktop sandbox variable to the helper only when the helper is the Desktop's own runtime. Recovery handling from `f636836` is accepted. macOS remains part of the planned Orchestrator-driven run.
 - **O34.** The version-advancement preconditions are deliberately kept for now. They are not an unresolved defect.
