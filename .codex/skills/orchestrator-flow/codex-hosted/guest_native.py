@@ -40,14 +40,12 @@ def signed_in(provider, explicit, cwd):
     return binary, env
 
 
-def claude_command(binary, role, settings, session, resume, routes, mcp, review_diff=None):
+def claude_command(binary, role, settings, session, resume, routes, mcp):
     writable = role in {"planner", "coder"}
-    allowed = ["Read", "Glob", "Grep", "WebFetch", "WebSearch"]
+    # Native read-only roles use Bash for inspection and approved checks under
+    # their existing role contracts. Their file-edit tools remain denied.
+    allowed = ["Read", "Glob", "Grep", "Bash", "WebFetch", "WebSearch"]
     denied = ["EnterWorktree", "ExitWorktree", "ExitPlanMode"]
-    if writable or role == "runner":
-        allowed.append("Bash")
-    elif review_diff:
-        allowed.append(f"Bash({review_diff})")
     (allowed if writable else denied).extend(("Edit", "Write", "NotebookEdit"))
     allowed.extend(f"Agent(flow-{kind})" for kind, route in routes.items() if route["platform"] == "claude-code")
     if mcp:
@@ -149,11 +147,11 @@ def observe(line, observed):
         emit(event="warning", message=event.get("message") or event.get("subtype"))
 
 
-def codex_helper(explicit, kind, settings, prompt):
-    binary, env = signed_in("codex", explicit, os.getcwd())
-    argv = [binary, "exec", "-s", "read-only" if kind == "explorer" else "workspace-write",
+def codex_helper(explicit, kind, settings, prompt, workspace):
+    binary, env = signed_in("codex", explicit, workspace)
+    argv = [binary, "exec", "-C", str(workspace), "-s", "read-only" if kind == "explorer" else "workspace-write",
             "-c", 'approval_policy="never"', "-c", 'approvals_reviewer="user"',
-            "-c", 'model_provider="openai"', "--ephemeral", "--skip-git-repo-check"]
+            "-c", 'model_provider="openai"', "--ephemeral"]
     if settings["model"] != "platform_default":
         argv += ["-m", settings["model"]]
     if settings["reasoning_effort"] not in {"platform_default", "not_supported"}:

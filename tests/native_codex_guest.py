@@ -19,6 +19,12 @@ ROOT = Path(__file__).resolve().parents[1]
 CODEX = ROOT / ".codex/skills/orchestrator-flow"
 CLAUDE = ROOT / ".claude/skills/orchestrator-flow"
 GUEST = CODEX / "codex-hosted/guest.py"
+REVIEW_CHECKS = (
+    "Use Bash to run read_spec_body.py for each approved specification, inspect the relevant baseline with "
+    "read-only Git commands, and run validate_orchestrator_artifacts.py on your actual review wrapper via stdin "
+    "before handback. The reader separates the body and Revision History; use --history separately when needed. "
+    "In checks, report the actual results with names spec-reader, git-inspection and wrapper-validator. "
+)
 sys.path.insert(0, str(CODEX / "scripts"))
 from checkpoint_state import inspect_delivery, record_push_attempt, workflow_checkpoints
 from validate_orchestrator_artifacts import record_handoff
@@ -87,15 +93,13 @@ class NativeFixture:
         assert inspect_delivery(self.repo, log)["delivery"] == "delivered"
         self.covered = last
 
-    def guest(self, role, context, resume=None, stop_when=None, helper=None):
+    def guest(self, role, context, resume=None, stop_when=None):
         tag = uuid4().hex
         request = self.directory / (tag + ".json")
         control = self.directory / (tag + "-control")
         invocation = self.flow.context(role)
         invocation.pop("context_id")
         data = {"invocation": invocation, "context": context}
-        if helper:
-            data["helper"] = helper
         if resume:
             data["resume"] = resume
         request.write_text(json.dumps(data), encoding="utf-8")
@@ -136,9 +140,6 @@ class NativeFixture:
             assert stop_when.is_file() and events[-1]["event"] == "stopped", events[-3:]
             return events[-1]
         result = events[-1]
-        if helper:
-            assert result["event"] == "helper_return", result
-            return result
         assert result["event"] == "handoff" and result["wrapper"]["context"]["role"] == role, result
         assert result["validated"] and not result["review_model_mismatch"], result
         assert self.args.claude_model in result["observed"], result
@@ -221,14 +222,24 @@ class NativeFixture:
         self.review_and_code()
 
     def review_and_code(self):
+        self.review_spec()
+        self.implementation_and_review()
+
+    def review_spec(self):
         self.flow.start_review("spec")
         self.checkpoint()
-        wrapper = self.record(self.guest("Architect", "Independently inspect all three current specification bodies using spec "
-                                         "and the baseline README.md and label.py. Review traceability at Basic assurance. "
-                                         "Use spec with history=true if you need to inspect Revision History separately. "
-                                         "Return the actual spec review against the log's consolidated Planner source."))
+        result = self.guest("Architect", REVIEW_CHECKS +
+                            "Review traceability at Basic assurance and inspect baseline README.md and label.py. "
+                            "Return the actual spec review against the log's consolidated Planner source.")
+        wrapper = result["wrapper"]
+        self.assert_review_checks(wrapper)
         assert wrapper["accepted"] == "true", wrapper
-        self.implementation_and_review()
+        self.record(result)
+
+    def assert_review_checks(self, wrapper):
+        passed = {check["name"] for check in wrapper["checks"] if check["status"] == "pass"}
+        assert {"spec-reader", "git-inspection", "wrapper-validator"} <= passed, wrapper["checks"]
+        assert any(event.get("name") == "Bash" for event in self.events), self.events
 
     def implementation_and_review(self):
         self.flow.authorize()
@@ -250,15 +261,17 @@ class NativeFixture:
         assert test.returncode == 0, test.stderr
         self.flow.start_review("code")
         self.checkpoint()
-        # Read-only leads can ask the host to run an accepted helper when
-        # native Agent inherits the lead's narrower shell permissions.
-        verification = self.guest("Reviewer", "Independently run the approved project check "
-                                  "python -B test_label.py and report its actual results.", helper="helpers")["report"]
-        wrapper = self.record(self.guest(
-            "Reviewer", "Read all approved spec bodies and inspect the full implementation and actual baseline diff. "
-            "Return a Basic review of the current Coder handoff. Assess the independently collected "
-            f"native flow-runner evidence from this same current HEAD:\n{verification}"))
+        result = self.guest(
+            "Reviewer", REVIEW_CHECKS + "Return a Basic review of the current Coder handoff. Use your own native "
+            "Agent to dispatch flow-runner to execute the approved check python -B test_label.py. Report the actual "
+            "runner evidence in a required check named native-runner, including the command and exit status.")
+        wrapper = result["wrapper"]
+        self.assert_review_checks(wrapper)
+        assert any(event.get("agent") == "flow-runner" for event in self.events), self.events
+        assert any(check["name"] == "native-runner" and check["status"] == "pass"
+                   and "test_label.py" in check["details"] for check in wrapper["checks"]), wrapper["checks"]
         assert wrapper["accepted"] == "true", wrapper
+        self.record(result)
         assert self.flow.log["status"] == "code_approved"
         checkpoints = workflow_checkpoints(self.repo, self.flow.log)
         assert {c["publishing_role"] for c in checkpoints} == {"Planner", "Coder", "Orchestrator"}
@@ -266,36 +279,45 @@ class NativeFixture:
         print("Verified native Coder and Reviewer returns, artifact ownership, and the actual implementation.", flush=True)
 
     def seed_spec(self):
+        titles = {"requirements": "Requirements Document: Canonical Label", "design": "Design Document: Canonical Label",
+                  "tasks": "Implementation Plan - Canonical Label"}
         documents = {
-            "requirements": "## Requirement 1: Canonical label\n"
+            "requirements": "## Introduction\nNormalize supported string labels for callers.\n\n"
+                            "## Requirements\n### Requirement 1: Canonical label\n"
+                            "**User Story:** As a caller, I want consistent labels so I can compare them.\n\n"
                             "Preserve the public canonical_label(value) signature for string inputs.\n"
-                            "Non-str inputs are unsupported, and their incidental baseline behavior carries no compatibility guarantee.\n"
+                            "Non-str inputs are unsupported, and their incidental baseline behavior carries no compatibility guarantee.\n\n"
+                            "#### Acceptance Criteria\n"
                             "1.1. WHEN called with a string, the function SHALL remove surrounding whitespace "
                             "and lowercase the result. For example, '  ALPHA  ' returns 'alpha', 'alpha' "
                             "returns 'alpha', and '   ' returns ''.\n",
-            "design": "## Function behavior\n"
+            "design": "## Overview\nCurrently the function returns its input. Normalize supported strings.\n\n"
+                      "## Architecture\nKeep the transformation local to label.py.\n\n"
+                      "## Components and Interfaces\n"
                       "Keep the existing canonical_label(value) signature in label.py and return value.strip().lower(). "
-                      "The function continues to assume str inputs. It has no side effects. "
-                      "test_label.py asserts canonical_label('  ALPHA  ') == 'alpha', "
+                      "The function has no side effects.\n\n"
+                      "## Data Models\nInput and output are strings.\n\n"
+                      "## Error Handling\nNon-string inputs are outside the public contract.\n\n"
+                      "## Testing Strategy\nCreate test_label.py with assertions for canonical_label('  ALPHA  ') == 'alpha', "
                       "canonical_label('alpha') == 'alpha', and canonical_label('   ') == ''.\n",
-            "tasks": "## Requirement Coverage\n"
-                     "### Requirement 1: Canonical label (1 criterion)\n"
-                     "| Criterion | Description | Covered By |\n"
-                     "| --- | --- | --- |\n"
-                     "| 1.1 | Trim and lowercase the input | Tasks 1, 2 and 4 |\n\n"
-                     "## Task List\n### Normalize labels\n"
+            "tasks": "## Task List\n### Normalize labels\n"
                      "- [ ] 1. **[Red]** Create test_label.py asserting canonical_label('  ALPHA  ') returns 'alpha', "
                      "canonical_label('alpha') returns 'alpha', and canonical_label('   ') returns ''. "
                      "Run python -B test_label.py and observe the expected behavior failure on the baseline.\n"
                      "- [ ] 2. **[Green]** Implement value.strip().lower() in label.py. "
                      "Update the function's docstring to describe the transformation. Re-run python -B test_label.py "
                      "and verify that the same assertions pass.\n"
-                     "- [ ] 3. **[Test-Maintenance]** Keep all three behavior assertions and confirm they are distinct.\n"
-                     "- [ ] 4. **[Verification]** Run python -B test_label.py and confirm exit 0. Make no repairs here.\n",
+                     "- [ ] 3. **[Test-Maintenance]** Keep and inspect the three distinct inputs in test_label.py.\n"
+                     "- [ ] 4. **[Verification]** Run python -B test_label.py and confirm exit 0. Make no repairs here.\n\n"
+                     "## Requirements Coverage Verification\n"
+                     "### Requirement 1: Canonical label (1 criterion)\n"
+                     "| Criterion | Description | Covered By |\n"
+                     "| --- | --- | --- |\n"
+                     "| 1.1 | Trim and lowercase the input | Tasks 1–4 |\n",
         }
         for kind, body in documents.items():
             path = self.repo / self.flow.log[kind + "_ref"]
-            path.write_text(f"# {kind.title()}\nContent version: 1\n\n"
+            path.write_text(f"# {titles[kind]}\nContent version: 1\n\n"
                             f"{body}\n## Revision History\n### Version 1 — 2026-11-30\n- Establish fixture scope.\n",
                             encoding="utf-8")
         paths = [self.flow.log[kind + "_ref"] for kind in ("requirements", "design", "tasks")]

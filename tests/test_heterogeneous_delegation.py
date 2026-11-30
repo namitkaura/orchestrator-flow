@@ -9,12 +9,13 @@ import tempfile
 import time
 import unittest
 from threading import Thread
+from unittest.mock import patch
 
 from flow_fixtures import Flow
 
 ROOT = Path(__file__).resolve().parents[1] / ".codex/skills/orchestrator-flow"
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "codex-hosted")]
-from guest_native import claude_command, models_differ, native_turn
+from guest_native import claude_command, codex_helper, models_differ, native_turn
 from guest import handback, identity
 from validate_orchestrator_artifacts import prepare_handoff, prepare_version_advance
 from workflow_artifacts import ValidationError, validate_capability
@@ -126,15 +127,29 @@ class NativeBoundariesTests(unittest.TestCase):
 
     def test_role_modes_and_model_observations(self):
         settings = {"model": "haiku", "reasoning_effort": "medium"}
-        diff = "git --no-pager diff --no-ext-diff --no-textconv baseline HEAD"
-        for role in ("coder", "runner", "reviewer", "explorer"):
-            argv = claude_command("claude", role, settings, "session", False, {}, None, diff if role == "reviewer" else None)
+        for role in ("planner", "coder", "architect", "runner", "reviewer", "explorer"):
+            argv = claude_command("claude", role, settings, "session", False, {}, None)
             self.assertEqual(argv[argv.index("--permission-mode") + 1], "dontAsk")
             allowed = argv[argv.index("--allowedTools") + 1].split(",")
-            self.assertEqual("Bash" in allowed, role in {"coder", "runner"})
-            self.assertEqual(f"Bash({diff})" in allowed, role == "reviewer")
+            denied = argv[argv.index("--disallowedTools") + 1].split(",")
+            self.assertIn("Bash", allowed)
+            self.assertNotIn("Bash", denied)
+            if role not in {"planner", "coder"}:
+                self.assertTrue({"Edit", "Write", "NotebookEdit"} <= set(denied))
         self.assertFalse(models_differ("haiku", ["claude-haiku-5-5"]))
         self.assertTrue(models_differ("claude-haiku-5-5", ["claude-sonnet-5-5"]))
+
+    def test_codex_helper_selects_consumer_repository_explicitly(self):
+        workspace = Path("consumer checkout").resolve()
+        settings = {"model": "gpt-6-luna", "reasoning_effort": "medium"}
+        with patch("guest_native.signed_in", return_value=("codex", {})) as sign_in, patch(
+                "guest_native.subprocess.run", return_value=subprocess.CompletedProcess([], 0, "source evidence", "")) as run:
+            self.assertEqual(codex_helper("codex", "explorer", settings, "Inspect the source.", workspace),
+                             "source evidence")
+        sign_in.assert_called_once_with("codex", "codex", workspace)
+        argv = run.call_args.args[0]
+        self.assertEqual(argv[argv.index("-C") + 1], str(workspace))
+        self.assertNotIn("--skip-git-repo-check", argv)
 
     def test_stop_waits_for_launched_process(self):
         with tempfile.TemporaryDirectory() as temp:

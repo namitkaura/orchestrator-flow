@@ -30,7 +30,7 @@ def tool(name, description, properties):
         "type": "object", "properties": properties, "required": list(properties)}}
 
 
-def serve(log_path, invocation, routes, codex, capture):
+def serve(log_path, invocation, routes, codex, capture, workspace):
     tools = [tool("handback", "Submit your actual Flow wrapper or Coder coordination details.",
                   {"wrapper": {"type": "object"}})]
     if any(route["platform"] == "codex" for route in routes.values()):
@@ -57,7 +57,7 @@ def serve(log_path, invocation, routes, codex, capture):
                 elif name == "helper":
                     route = routes[args["kind"]]
                     require(route["platform"] == "codex", "Use native Agent for the accepted Claude helper.")
-                    message = codex_helper(codex, args["kind"], route["assignment"], args["request"])
+                    message = codex_helper(codex, args["kind"], route["assignment"], args["request"], workspace)
                 else:
                     raise ValidationError("Unknown tool")
                 reply["result"] = {"content": [{"type": "text", "text": message}]}
@@ -152,13 +152,6 @@ def run(args):
     python = args.claude_python or (venv if venv.is_file() else sys.executable)
     text = prompt(state, {**invocation, "context_id": session}, routes, args.log, skill.resolve(),
                   python, request["context"], helper)
-    review_diff = None
-    if role in {"architect", "reviewer"}:
-        baseline = state.log["branch_context"]["baseline_commit"]
-        review_diff = f"git --no-pager diff --no-ext-diff --no-textconv {baseline} HEAD"
-        text += ("For the review, read the actual artifact bodies with native Read. Validate the report through "
-                 "handback and use its diagnostics. When you need to inspect the baseline diff, use this exact "
-                 f"read-only Bash command: {review_diff}\n")
     binary, env = signed_in("claude", args.claude_bin, workspace)
     with tempfile.TemporaryDirectory(prefix="flow-guest-", ignore_cleanup_errors=True) as directory:
         scratch = Path(directory)
@@ -167,9 +160,9 @@ def run(args):
         if not helper:
             # The per-launch stdio server captures the actual tool input.
             command = [sys.executable, "-B", str(HERE / "guest.py"), "_tools", str(log_path),
-                       json.dumps(invocation), json.dumps(routes), args.codex_bin or "", str(capture)]
+                       json.dumps(invocation), json.dumps(routes), args.codex_bin or "", str(capture), str(workspace)]
             mcp = {"mcpServers": {"orchestrator_flow": {"command": command[0], "args": command[1:]}}}
-        argv = claude_command(binary, role, route["assignment"], session, bool(resume), routes, mcp, review_diff)
+        argv = claude_command(binary, role, route["assignment"], session, bool(resume), routes, mcp)
         code, stopped, observed = native_turn(argv, env, workspace, text, scratch, args.stop_file)
         session = observed.get("session") or session
         if helper and observed.get("result"):
@@ -194,8 +187,8 @@ def run(args):
 
 def main():
     if sys.argv[1:2] == ["_tools"]:
-        log, invocation, routes, codex, capture = sys.argv[2:]
-        serve(Path(log), json.loads(invocation), json.loads(routes), codex, Path(capture))
+        log, invocation, routes, codex, capture, workspace = sys.argv[2:]
+        serve(Path(log), json.loads(invocation), json.loads(routes), codex, Path(capture), Path(workspace))
         return 0
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=("run",))
