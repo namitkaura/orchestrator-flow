@@ -542,3 +542,49 @@ There are none. The design decisions are the permission configuration in R2, the
 | Stop rule | Implied detection of later writes | Honest residual risk; no replacement writer while the process is known to be running |
 | Malformed trailers | Treat as ordinary commits | Caught before the push today; add a contract sentence to amend. Pushed non-log cases go to a roadmap item using the existing exact-commit grant |
 | Gate audit | Outcome-blocking stops only | Also keep every check that protects authoritative state, replay and resume |
+
+## Follow-up reviews of the simplification (`7f7cc13`, `f9d5779`)
+
+**Status: resolved, with one open native check.** On Windows, the full suite passed on both commits: 201 tests on `7f7cc13` and 202 on `f9d5779`.
+
+### `7f7cc13`: simplified launcher
+
+The custom workspace layer, the Windows process containment, the predeclared Coder files and checks, the work timeouts and the `.exe` checks are gone. What remains is a native `claude -p --agent flow-<role>` launch, a validated `handback` channel and the Codex helper relay.
+
+The following were all done as recommended:
+- valid hand-backs are kept, including after a CLI error;
+- the launcher rejects a return whose role, trigger or attempt differs from what it launched;
+- a saved session is resumed only for the same feature, role and trigger;
+- the stop is best effort, and the Orchestrator waits for the launched CLI to end before another writer starts;
+- a mismatched review model is flagged;
+- O35 is kept;
+- the contract sentences for amending trailers and restoring a damaged log are in;
+- the roadmap has the malformed-trailer and safeguard-audit items;
+- the Windows interpreter path is fixed.
+
+Two findings remained:
+- Architect and Reviewer were limited to one exact diff command, and their runner helpers inherited that limit. The explorer had no Bash.
+- The Codex helper's working folder was implicit, and the launch included `--skip-git-repo-check`.
+
+O34's preconditions were kept. The upgrade event now shares the next normal log checkpoint. GPT-6 and I agree to leave the preconditions until a real run shows friction.
+
+### `f9d5779`: both findings fixed
+
+- **Bash restored.** Architect, Reviewer and explorer have plain `Bash`, as their native agents do, and their edit tools stay blocked. The three workarounds are gone:
+  - the single allowed command;
+  - reading specs with Read instead of the workflow's reader;
+  - the Orchestrator running checks for the Reviewer.
+- **Codex helper folder explicit.** The helper runs with `-C <workspace>`, and `--skip-git-repo-check` is gone.
+
+The tests cover both fixes. Codex's native runs showed three things:
+- the Reviewer's own runner ran a check;
+- Architect and Reviewer used the workflow's scripts and inspected Git;
+- a real Codex Orchestrator held back a hand-back flagged `review_model_mismatch: true` and recorded nothing.
+
+The mismatch case used a simulated hand-back, which is enough to verify how the host reacts.
+
+### Open check
+
+On the test Windows machine, the Codex CLI fails before running any command: "registered Core process has no package identity". It fails the same way standalone, so the cause is the local Codex installation, not the launcher. The helper chose the right checkout, and the Orchestrator-coordinated fallback returned real evidence.
+
+Verify the direct Codex helper as part of the planned Orchestrator-driven run on Windows and macOS. It does not block the Claude-hosted implementation.
