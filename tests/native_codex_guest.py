@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
+import stat
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -378,8 +380,13 @@ def main():
     parser.add_argument("--from-seeded-spec", action="store_true")
     parser.add_argument("--from-authorized-spec", action="store_true")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="flow-native-", ignore_cleanup_errors=args.cancellation_only) as directory:
-        fixture = NativeFixture(Path(directory), args)
+    # Python 3.13 creates a private Windows ACL for TemporaryDirectory. Native
+    # sandbox users need the same inherited access they have in a normal checkout.
+    parent = ROOT.parent if sys.platform == "win32" else Path(tempfile.gettempdir()).resolve()
+    directory = parent / ("flow-native-" + uuid4().hex)
+    directory.mkdir(mode=0o777 if sys.platform == "win32" else 0o700)
+    try:
+        fixture = NativeFixture(directory, args)
         if args.cancellation_only:
             fixture.cancellation()
         elif args.from_authorized_spec:
@@ -390,6 +397,19 @@ def main():
             fixture.review_and_code()
         else:
             fixture.all_roles()
+    finally:
+        if directory.resolve() != directory or directory.parent != parent:
+            raise RuntimeError("Disposable fixture path changed during the test")
+        def remove_readonly(remove, path, error):
+            # Git objects can have the Windows read-only file attribute.
+            target = Path(path)
+            if (not isinstance(error[1], PermissionError) or not target.is_file()
+                    or not target.resolve().is_relative_to(directory)):
+                raise error[1]
+            os.chmod(target, stat.S_IREAD | stat.S_IWRITE)
+            remove(path)
+
+        shutil.rmtree(directory, ignore_errors=args.cancellation_only, onerror=remove_readonly)
 
 
 if __name__ == "__main__":

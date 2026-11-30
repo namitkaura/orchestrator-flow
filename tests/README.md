@@ -10,7 +10,7 @@ On a macOS checkout, use the Claude skill's git-ignored venv: create it with `py
 
 These development tests remain in the repository's `tests/` directory. Each v2 skill runs through a directory symlink into this checkout. The scenario suites exercise the shared runtime through the Codex copy, and parity tests compare it with the Claude copy. Test Git operations use temporary repositories with local bare remotes. The shared validators' `record-handoff` and `advance-version`, and Claude's `claude_log.py record-return` and `append-entry`, write the selected authoritative log with candidate and readback checks. Checkpoint attempt/failure commands retain their local Git-metadata journal writes. GitHub Copilot and Cursor retain their committed native implementations.
 
-For the opt-in Codex-hosted launcher test, choose the intended native sign-ins and model/effort values explicitly. Pass `--claude-bin` if the CLI is outside PATH.
+For the opt-in Codex-hosted launcher test, choose the intended native sign-ins and model/effort values explicitly. Pass `--claude-bin` if the CLI is outside PATH. On Windows the harness creates a disposable sibling of the maintenance checkout so the fixture inherits ordinary repository permissions.
 
 ```text
 python -B tests/native_codex_guest.py --claude-model <full-claude-model-id> --claude-effort <effort> --codex-model <codex-model-id> --codex-effort <effort>

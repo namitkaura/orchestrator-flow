@@ -213,6 +213,32 @@ class NativeBoundariesTests(unittest.TestCase):
                 self.assertTrue(result["settings_mismatch"])
                 self.assertIn("instead of the accepted", result["notices"][0])
 
+    @unittest.skipUnless(os.name == "nt", "Windows standalone CLI launch context")
+    def test_only_the_known_standalone_codex_child_drops_registered_core(self):
+        root = Path.cwd().resolve()
+        standalone = root / "Programs/OpenAI/Codex/bin/codex.exe"
+        packaged = root / "WindowsApps/fixture/codex.exe"
+        release = root / "packages/standalone/releases/fixture/bin/codex.exe"
+        resolve = Path.resolve
+
+        def resolve_installer_link(path):
+            return release if path == standalone else resolve(path)
+
+        for binary, desktop, inherited in ((standalone, packaged, None), (release, packaged, None), (packaged, packaged, "1"),
+                                           (standalone, standalone, "1"), (root / "other/codex.exe", packaged, "1")):
+            parent = {**os.environ, "LOCALAPPDATA": str(root), "CODEX_APP_RUNTIME_CLI_PATH": str(desktop),
+                      "CODEX_WINDOWS_REGISTERED_CORE": "1", "CODEX_SANDBOX_NETWORK_DISABLED": "1"}
+            with self.subTest(binary=binary, desktop=desktop), patch("guest_native.os.environ", parent), \
+                    patch.object(Path, "resolve", resolve_installer_link), \
+                    patch("guest_native.AppServer", side_effect=OSError("probe boundary")) as spawn:
+                with self.assertRaisesRegex(OSError, "probe boundary"):
+                    codex_helper(str(binary), "explorer", {}, "fixture", root)
+                child = spawn.call_args.args[2]
+                self.assertEqual(child.get("CODEX_WINDOWS_REGISTERED_CORE"), inherited)
+                self.assertEqual(child["CODEX_SANDBOX_NETWORK_DISABLED"], "1")
+                self.assertEqual(child["CODEX_APP_RUNTIME_CLI_PATH"], str(desktop))
+                self.assertEqual(parent["CODEX_WINDOWS_REGISTERED_CORE"], "1")
+
     def test_mid_turn_model_substitution_preserves_evidence_and_marks_assignment_mismatch(self):
         server = self.app_server(Path.cwd(), [
             {"id": 1, "result": {"turn": {"id": "turn", "status": "inProgress"}}},
