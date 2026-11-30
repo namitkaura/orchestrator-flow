@@ -588,3 +588,13 @@ The mismatch case used a simulated hand-back, which is enough to verify how the 
 On the test Windows machine, the Codex CLI fails before running any command: "registered Core process has no package identity". It fails the same way standalone, so the cause is the local Codex installation, not the launcher. The helper chose the right checkout, and the Orchestrator-coordinated fallback returned real evidence.
 
 Verify the direct Codex helper as part of the planned Orchestrator-driven run on Windows and macOS. It does not block the Claude-hosted implementation.
+
+## Final disposition
+
+- **Accepted.** The simplified native-agent architecture at `f9d5779` is accepted with no blocking findings left. The GPT-6 review and this review agree.
+- **Read-only roles.** Architect, Reviewer and explorer have their normal native Bash again. Reviewer runs its own check helper with no Orchestrator in between.
+- **Codex helpers.** They receive the consumer repository explicitly through `-C`, with Git's repository check still in force.
+- **Model mismatch.** A real Codex Orchestrator held back a simulated wrong-model review and recorded no invalid approval.
+- **Tests.** The full Windows suite passed: 202 of 202.
+- **Open, nonblocking.** The direct Codex helper route is unverified because of the Windows Codex CLI process-identity failure, which was reproduced independently. The Orchestrator-coordinated fallback returned real evidence. Verify the direct route on macOS, or once the Windows CLI issue is fixed. This does not block the Claude Code-hosted implementation.
+- **O34.** The version-advancement preconditions are deliberately kept for now. They are not an unresolved defect.
