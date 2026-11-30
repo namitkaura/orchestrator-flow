@@ -29,6 +29,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "provider": {
+          "$ref": "#/$defs/execution_provider"
+        },
         "model": {
           "type": "string",
           "minLength": 1,
@@ -45,6 +48,9 @@
         "model",
         "reasoning_effort"
       ]
+    },
+    "execution_provider": {
+      "enum": ["codex", "claude-code"]
     },
     "roles": {
       "type": "object",

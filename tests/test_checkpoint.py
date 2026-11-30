@@ -58,6 +58,30 @@ class CheckpointTests(unittest.TestCase):
         self.git("remote", "set-url", "origin", str(self.remote))
         return failure
 
+    def test_workflow_version_advancement_gets_its_own_delivered_log_checkpoint(self):
+        from validate_orchestrator_artifacts import advance_version
+        from workflow_artifacts import workflow_version
+
+        self.flow.log["workflow_version"] = "2.1.3"
+        self.checkpoint()
+        record_push_attempt(self.repo, self.flow.log)
+        self.git("push", "origin", "HEAD:refs/heads/feature/example")
+        path = self.repo / self.flow.log["task_log_ref"]
+        original = self.flow.log
+        with self.assertRaisesRegex(ValidationError, "active assignment is quiescent"):
+            advance_version(path, self.repo)
+        self.assertEqual(json.loads(path.read_text()), original)
+        self.assertTrue(advance_version(path, self.repo, invocation="not_started"))
+        self.flow.log = json.loads(path.read_text())
+        self.assertEqual(self.flow.log["history"][:-1], original["history"])
+        self.assertEqual(self.flow.log["workflow_version"], workflow_version())
+        self.assertEqual(inspect_delivery(self.repo, self.flow.log)["delivery"], "uncommitted")
+        self.checkpoint(first=2)
+        self.assertEqual(record_push_attempt(self.repo, self.flow.log)["event_ids"], ["2"])
+        self.git("push", "origin", "HEAD:refs/heads/feature/example")
+        self.assertEqual(inspect_delivery(self.repo, self.flow.log)["delivery"], "delivered")
+        self.assertFalse(advance_version(path, self.repo))
+
     def artifact_checkpoint(self, path="requirements.md", body="draft", role="Planner"):
         target = self.repo / path
         target.parent.mkdir(parents=True, exist_ok=True)

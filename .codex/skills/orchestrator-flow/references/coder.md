@@ -10,6 +10,8 @@ Execute tasks in numbered order while respecting dependencies. Completion requir
 
 Delegate execution of applicable unit/integration tests, lint/type checks/builds and planned manual checks to helpers using the accepted helper capability. You own test changes, interpretation and repairs. Mark skipped/unavailable checks accurately. A failed required check or incomplete required task cannot be hidden by `coding-complete`; explicit authorized exceptions must be represented in the approved scope and referenced in output.
 
+Resolve the helper provider independently. Use native Codex delegation for a Codex helper or the bounded [Claude guest route](claude-guest.md) for an accepted Claude Code helper where available. Return a route blocker to Orchestrator for coordinated helper work when you cannot start it.
+
 You may change actual numbered task-checkbox marks outside fenced code. Progress-only updates preserve the tasks content version, Revision History, producing Planner reference and actual approval. Report `change_kind: progress` with equal previous/current versions and the real approval reference. Wording, numbering, dependencies and editorial/content corrections remain Planner-owned. Completion never follows merely from a later checked task.
 
 ## Repairs, helpers and blockers

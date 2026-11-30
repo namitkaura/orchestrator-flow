@@ -1484,6 +1484,9 @@
                             "type": "string",
                             "minLength": 1
                           },
+                          "provider": {
+                            "$ref": "urn:orchestrator-flow:common#/$defs/execution_provider"
+                          },
                           "category": {
                             "enum": [
                               "role_failure",
@@ -2273,6 +2276,32 @@
               "event",
               "details"
             ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "timestamp": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"
+              },
+              "id": {"$ref": "urn:orchestrator-flow:common#/$defs/id"},
+              "actor": {"const": "Orchestrator"},
+              "requestor": {"const": "Orchestrator"},
+              "status": {"$ref": "#/properties/status"},
+              "event": {"const": "workflow-version-advanced"},
+              "details": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "from_version": {"$ref": "#/properties/workflow_version"},
+                  "to_version": {"$ref": "#/properties/workflow_version"}
+                },
+                "required": ["from_version", "to_version"]
+              }
+            },
+            "required": ["timestamp", "id", "actor", "requestor", "status", "event", "details"]
           }
         ]
       },

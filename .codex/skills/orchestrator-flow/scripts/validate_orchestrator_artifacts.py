@@ -6,10 +6,13 @@ from copy import deepcopy
 from datetime import datetime, timezone
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
+import tempfile
 
-from workflow_artifacts import ValidationError, require, validate_shape, validate_wrapper, work_scope, json_values_equal
+from workflow_artifacts import (ValidationError, require, validate_shape, validate_wrapper, work_scope, json_values_equal,
+                                workflow_version)
 from workflow_protocol import replay, resume_action, WRAPPERS
 
 
@@ -173,11 +176,14 @@ def prepare_handoff(previous, native_return):
            "Coder": "change_wrapper", "Reviewer": "review_wrapper"}[role]
     try:
         original = json.loads(native_return) if isinstance(native_return, str) else deepcopy(native_return)
-        validate_wrapper(key.replace("_", "-"), original)
-        state.context(original["context"], role)
-        event = {"Planner": "spec-updated", "Architect": "spec-reviewed",
-                 "Coder": "coding-phase-complete" if work_scope(original)["kind"] == "phase" else "coding-complete",
-                 "Reviewer": "code-reviewed"}[role]
+        if role == "Coder" and isinstance(original, dict) and "invocation" in original:
+            key, event = "details", "coding-updated"
+        else:
+            validate_wrapper(key.replace("_", "-"), original)
+            state.context(original["context"], role)
+            event = {"Planner": "spec-updated", "Architect": "spec-reviewed",
+                     "Coder": "coding-phase-complete" if work_scope(original)["kind"] == "phase" else "coding-complete",
+                     "Reviewer": "code-reviewed"}[role]
         trigger = state.entries[state.starts[role]["trigger_event_id"]]
         entry = {"id": str(len(previous["history"]) + 1),
                  "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -192,6 +198,45 @@ def prepare_handoff(previous, native_return):
     return candidate
 
 
+def prepare_version_advance(previous, installed):
+    """Prepare the one state-preserving transition to the locally installed version."""
+    state = replay(previous, reader_version=installed)
+    if state.version == installed:
+        return previous
+    candidate = deepcopy(previous)
+    candidate["workflow_version"] = installed
+    candidate["history"].append({
+        "id": str(len(previous["history"]) + 1),
+        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "actor": "Orchestrator", "requestor": "Orchestrator",
+        "event": "workflow-version-advanced", "status": state.status,
+        "details": {"from_version": state.version, "to_version": installed},
+    })
+    replay(candidate, reader_version=installed, previous=previous)
+    return candidate
+
+
+def advance_version(path, workspace, invocation=None):
+    from checkpoint_state import inspect_delivery
+
+    path, workspace = Path(path), Path(workspace)
+    before = path.read_bytes()
+    previous = json.loads(before.decode("utf-8-sig"))
+    installed = workflow_version()
+    candidate = prepare_version_advance(previous, installed)
+    if candidate is previous:
+        return False
+    require(path.resolve() == contained_path(workspace, previous["task_log_ref"]).resolve(),
+            "Version advancement must target the authoritative log in its workspace")
+    delivery = inspect_delivery(workspace, previous)
+    action = resume_action(previous, {**delivery, "invocation": invocation})
+    require(action.get("version_action") == "advance_workflow_version",
+            "Reconcile delivery and verify an active assignment is quiescent before advancing the workflow version")
+    validate_workspace(replay(candidate), workspace)
+    write_verified_log(path, before, previous, candidate)
+    return True
+
+
 def record_handoff(path, native_return, workspace=None):
     """Write only the authoritative log after validating the actual return once."""
     path = Path(path)
@@ -203,32 +248,54 @@ def record_handoff(path, native_return, workspace=None):
             validate_workspace(replay(candidate), Path(workspace))
         except ValidationError as exc:
             raise HandoffError("invalid_native_output", str(exc)) from exc
+    write_verified_log(path, before, previous, candidate)
+    return candidate
+
+
+def write_verified_log(path, before, previous, candidate):
     encoded = (json.dumps(candidate, ensure_ascii=True, indent=2) + "\n").encode("utf-8")
+    staged = None
     try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".orchestrator-log-", delete=False) as temporary:
+            staged = Path(temporary.name)
+            temporary.write(encoded)
+        staged.chmod(path.stat().st_mode)
         require(path.read_bytes() == before, "Authoritative log changed while preparing handoff")
-        path.write_bytes(encoded)
+        os.replace(staged, path)
         written = json.loads(path.read_bytes().decode("utf-8-sig"))
         require(json_values_equal(written, candidate), "Written log differs from the validated candidate")
-        require(json_values_equal(written["history"][:-1], previous["history"]), "Written historical prefix changed")
+        require(json_values_equal(written["history"][:len(previous["history"])], previous["history"]), "Written historical prefix changed")
     except (ValidationError, ValueError, OSError) as exc:
         raise HandoffError("recording_error", f"Do not publish: {exc}") from exc
-    return candidate
+    finally:
+        if staged:
+            staged.unlink(missing_ok=True)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("task-log", "repository-config", "spec-change-wrapper", "spec-review-wrapper", "change-wrapper", "review-wrapper", "resume-action", "record-handoff"))
+    parser.add_argument("kind", choices=("task-log", "repository-config", "spec-change-wrapper", "spec-review-wrapper", "change-wrapper", "review-wrapper", "resume-action", "record-handoff", "advance-version"))
     parser.add_argument("path", help="JSON file, or - for the actual JSON return on stdin")
     parser.add_argument("--previous", type=Path, help="Validate append-only history against the preceding log")
     parser.add_argument("--workspace", type=Path, help="Also check current spec versions/history and consolidated task completion")
     parser.add_argument("--observations", help="Read-only delivery/invocation observations; file or - for stdin")
     parser.add_argument("--log", type=Path, help="Authoritative log to write; record-handoff only")
+    parser.add_argument("--invocation", choices=("paused", "not_started"), help="Verified active assignment liveness; advance-version only")
     args = parser.parse_args(argv)
     try:
         require(not (args.path == "-" and args.observations == "-"), "Cannot consume stdin twice")
         require(str(args.previous) != "-", "--previous must identify the authoritative log file")
         require((args.log is not None) == (args.kind == "record-handoff"), "--log is required only for record-handoff")
         require(args.kind != "record-handoff" or not (args.previous or args.observations), "record-handoff reads its previous log directly")
+        require(args.invocation is None or args.kind == "advance-version", "--invocation is only for advance-version")
+        if args.kind == "advance-version":
+            require(args.path != "-" and args.workspace and not (args.previous or args.observations),
+                    "advance-version needs the authoritative log path and --workspace")
+            if advance_version(args.path, args.workspace, args.invocation):
+                print("ADVANCED: deliver the Orchestrator log checkpoint before dependent work")
+            else:
+                print("CURRENT: workflow version already matches the installation")
+            return 0
         value = read_json(args.path)
         if args.kind == "record-handoff":
             record_handoff(args.log, value, args.workspace)

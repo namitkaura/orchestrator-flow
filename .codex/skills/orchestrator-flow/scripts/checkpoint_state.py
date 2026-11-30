@@ -341,7 +341,7 @@ def select_feature_branch(repo, feature, explicit=None):
 
 
 def committed_checkpoint(repo, log):
-    from workflow_protocol import log_locations, feature_directory
+    from workflow_protocol import log_locations, feature_directory, version_at
     checkpoints = event_commits(repo, [d + "/task_log.json" for d in log_locations(log)])
     covered = 0
     latest = None
@@ -352,6 +352,8 @@ def committed_checkpoint(repo, log):
         latest = checkpoint
         stored = json.loads(git(repo, "show", checkpoint["commit"] + ":" + checkpoint["log_ref"]).stdout)
         require(stored["history"] == log["history"][:covered], "Committed history differs from authoritative append-only history")
+        require(stored["workflow_version"] == version_at(log, covered),
+                "Committed workflow version disagrees with authoritative transition history")
     require(covered <= len(log["history"]), "Git contains history absent from the working log")
     if covered != len(log["history"]):
         return None

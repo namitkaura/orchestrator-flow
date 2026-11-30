@@ -71,9 +71,17 @@ def validate_shape(kind, value, bundle=BUNDLE):
         raise ValidationError(f"{kind} {location}: {message[:300]}")
 
 
+def execution_provider(capability, assignment):
+    return (assignment or {}).get("provider", capability["platform"])
+
+
+def capability_assignments(capability):
+    return (*capability["roles"].values(), *capability.get("stage_assignments", {}).values())
+
+
 def validate_capability(config):
     capability = config["capability"]
-    assignments = list(capability["roles"].values()) + list(capability.get("stage_assignments", {}).values())
+    assignments = capability_assignments(capability)
     special = any(assignment["model"] == "platform_default" or
                   assignment["reasoning_effort"] in {"platform_default", "not_supported"}
                   for assignment in assignments)
@@ -84,6 +92,8 @@ def validate_capability(config):
     intermediate = capability.get("stage_assignments", {}).get("intermediate_reviewer")
     if intermediate:
         full = capability["roles"]["reviewer"]
+        require(execution_provider(capability, intermediate) == execution_provider(capability, full),
+                "Intermediate review retains the accepted Reviewer provider")
         require(intermediate["model"] == full["model"], "Intermediate review retains the accepted Reviewer model")
         effort = {"max": "high", "xhigh": "medium", "high": "low"}.get(full["reasoning_effort"])
         require(intermediate["reasoning_effort"] == effort if effort else bool(capability["acknowledged_limitations"]),

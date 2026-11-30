@@ -1,0 +1,39 @@
+# Claude Code guest delegation
+
+Use this route when replay resolves a lead or helper assignment to `claude-code` under a Codex Orchestrator. The consumer stays in its existing checkout. Continue to use native Codex delegation for assignments that resolve to Codex.
+
+## Dispatch and permissions
+
+Use the installed skill's Python environment and `codex-hosted/guest.py`. The supervisor currently uses Windows Job Objects. The local Claude Code CLI must support restricted print mode, strict MCP configuration and stream-JSON. The bridge checks the existing first-party Claude plan sign-in, applies the accepted model and effort through native flags, and verifies the reported model, permission mode and tool inventory. An absent effective effort in the native stream means only the requested effort is known. Handle an unavailable route or setting with the same user direction and bounded recovery as a native role. Launch authorization follows Codex's native permission controls.
+
+Before dispatch, reconcile checkpoint delivery and prior liveness. Prepare a temporary UTF-8 JSON request outside the consumer checkout with:
+
+- `invocation` containing exactly `trigger_event_id`, `role`, and `attempt`.
+- `context` containing the bounded objective, governing decisions, approvals, scope and relevant prior output/evidence references. The bridge supplies the native `flow-*` instructions, authoritative log reference, starting source, branch/baseline and artifact metadata. The guest reads its installed Claude references and the project's guidance through its tool boundary.
+- `write_paths` for Coder only, containing the owned paths from authorized scope. A trailing slash selects a subtree. The bridge adds checkbox-only progress on the current tasks file. Use a path only when the guest can own all changes to that path. Reconcile mixed existing edits before including it. Planner receives the current specification draft and feature research scope from the log.
+- `planner_artifact`, when an affected existing document is next in an approved revision. Choose `requirements`, `design` or `tasks` within the recorded revision scope and approval order.
+- `checks`, when applicable, mapping an agreed check ID to the exact native executable and argument vector. Supply only commands whose execution and side effects are already authorized in this workspace. Prefer an absolute executable path. The tool executes the supplied command inside the supervised job and reports the actual status. Exact command authorization is distinct from an OS filesystem or network sandbox for its executable. When a check requires isolation or additional authority, run it via the existing host-coordinated helper path or obtain the applicable user decision. Keep build output and credentials within approved scope.
+- `resume`, when applicable, containing the unmodified handle emitted for the session. Use it for a coherent continuation or reporting correction of the same invocation at the same accepted lead settings. For a changed or lost context use the recorded evidence and preserve the logical assignment.
+- `helper` for a Claude helper launched by a Codex lead or coordinated by the host. Use `helpers` to run checks or `exploration_helpers` for bounded exploration. The helper uses the accepted assignment and its output supplies evidence to the lead.
+
+Run the following command in a background execution session. Choose a fresh control-directory path under a temporary parent. The bridge accepts optional `--claude-bin`, `--codex-bin`, `--claude-skill` and `--claude-agents` for explicit installed locations. The guest contract defaults to the existing Claude installation. Remove the request and control directory after reconciliation.
+
+```text
+python <skill-dir>/codex-hosted/guest.py run --workspace <consumer-root> --log <workspace-relative-task-log> --request <request.json> --control <fresh-control-directory>
+```
+
+Claude runs without shell, native Agent, built-in file mutation, arbitrary plugins or interactive approvals. The declared MCP tools check the accepted workspace, role and scope on each mutation. Architect, Reviewer and exploration helpers have read-only tools. Planner cannot execute coding tasks or modify other paths. Coder needs current separate coding authorization. The producer's checkpoint call stages its explicit paths, uses existing role/invocation trailers, records the push attempt and verifies branch delivery. Orchestrator retains its log writer and waits for a coherent yield before taking Git. A denied tool or failed push creates no new user authority.
+
+Claude leads call the `helper` tool directly with bounded questions or approved check IDs. The bridge resolves the helper independently, including Codex as the host-relative default. A Claude helper runs in restricted print mode. A Codex helper runs a separate local ChatGPT-signed-in `codex exec` turn with the accepted native flags and a bounded tool set, from outside the consumer's configuration hierarchy. Helper runners receive only the selected check IDs. Missing tools, models, unavailable sign-in and permission refusals are reported through the lead and the existing host-coordinated fallback. Record the helper provider in a failure where useful to distinguish changed assignments.
+
+## Interaction and handoff
+
+Read concise progress and questions from the background session and keep the host available. A question or tool refusal is a coordination message. Route it to the user when their decision is required, record consequential decisions through normal events, and send the new context at a safe turn boundary. UI status requests need no event. This path supports turn-boundary continuation.
+
+The bridge matches the Claude session, submitted turn UUID and role invocation. A guest yields through the schema-constrained `handback` tool, or `coordinate` for existing Coder coordination details. The accepted tool input is the original report, and validation closes further guest work. The bridge emits it as `handoff.wrapper` after normal CLI completion, verified quiescence and workspace validation. Forward it unchanged to `validate_orchestrator_artifacts.py record-handoff - --log <authoritative-log> --workspace <consumer-root>`, then publish the normal log checkpoint. If delivery is uncertain, retain the actual `unrecorded_return.wrapper` from the command session for recovery and record it after reconciliation and normal validation. Progress, commit messages and exit status cannot supply a wrapper. A `helper_return` or `helper_completed` supplies evidence for the lead.
+
+## Stop and reconcile
+
+Request stop from another host call with `python <skill-dir>/codex-hosted/guest.py stop --control <control-directory>`. Keep the running session attached until it reports `stopped` or another terminal event with verified `active_processes: 0`. The supervisor terminates the Windows job and queries its active process count. The job includes the Claude process, tools, helper processes and their child commands. A stop request, interrupted turn, broken connection or missing output gives no verified ownership transfer on its own. If verification is absent, preserve ownership and reconcile through the recovery reference before taking Git or starting replacement work.
+
+After any interruption, establish actual Git and checkpoint delivery, find any attributable unrecorded result, and recover the same approved assignment with its real baseline and scope. A failed or interrupted push can leave a real local commit and an attempt in the existing journal. Follow normal recovery and user authorization for uncertain delivery. Resume the native session only when the original handle and role context are usable. Handle loss follows ordinary reconstruction from the authoritative log and verified Git history.

@@ -10,6 +10,7 @@ Use this skill when the user invokes the workflow. Maintaining these source arti
 ## Load what the role needs
 
 - End-to-end coordination: `references/orchestrator.md` and the normal `references/workflow-protocol.md`.
+- Accepted Claude Code assignments: `references/claude-guest.md` for the local launch, permissions, handoff and stop procedure.
 - Delegated or standalone work: the selected `references/planner.md`, `architect.md`, `coder.md` or `reviewer.md`; consult relevant protocol sections for approvals, recording and publication.
 - All roles: `references/assurance.md`. Maximum review stages additionally read `references/maximum-assurance.md`.
 - Interrupted/failed work or uncertain evidence: `references/workflow-recovery.md`.
@@ -22,7 +23,7 @@ Follow the consuming project's AGENTS.md/README and project-owned coding directi
 
 ## Native execution and ownership
 
-Orchestrated Planner, Architect, Coder and Reviewer work requires actual native subagent delegation. Never perform delegated roles virtually or in place. If delegation is unavailable, explain and obtain direction. Standalone use is separate.
+Orchestrated Planner, Architect, Coder and Reviewer work requires real delegation to the accepted provider. Use native Codex agents for Codex assignments and the restricted local Claude Code route for accepted Claude Code assignments. If the accepted route is unavailable, obtain direction. Standalone use is separate.
 
 Use accepted model/effort through native controls or matching configured agent settings. Check availability and effective overrides; prompt text alone cannot enforce inference settings. Where custom agents expose model and model_reasoning_effort, verify those settings against the accepted feature assignment. Never create a competing profile silently or fall back to a different model. Obtain direction for unavailable controls or usage limits, including helpers.
 
@@ -42,4 +43,4 @@ Current-body reads use `scripts/read_spec_body.py <path> --offset 0 --max-chars 
 
 Record local push-attempt identity before each publishing push. Failed/uncertain delivery globally pauses workflow work and follows the recovery reference. Successful delivery requires no receipt. Do not force-push, merge, create a worktree without explicit instruction, or treat a commit-message request as final acceptance. Explicit feature acceptance, delivered final checkpoint and manual user merge remain separate.
 
-Feature placement follows explicit user direction or the proposal's clear project specs root; see the protocol. Explicit path-only relocation uses its Authorized feature relocation procedure, requires runtime 2.1.1+, and preserves the resumed workflow_version and captured history.
+At startup and resume, follow the protocol's workflow-version check and deliver an applicable version advancement before dependent work. Feature placement follows explicit user direction or the proposal's clear project specs root. The protocol's authorized path-only relocation preserves captured history and the effective version.

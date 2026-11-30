@@ -61,4 +61,4 @@ Follow the consuming project's `CLAUDE.md` and `AGENTS.md` and the project-owned
 - Only this conversation asks the user questions. Roles return theirs in their structured output.
 - Never change the session's permission mode. Report permission refusals, classifier blocks and classifier warnings to the user exactly as they happened.
 
-Feature placement follows explicit user direction or the proposal's clear project specs root; see the protocol. Explicit path-only relocation uses its Authorized feature relocation procedure, requires runtime 2.1.1+, and preserves the resumed workflow_version and captured history.
+At startup and resume, follow the protocol's workflow-version check and deliver an applicable version advancement before dependent work. Feature placement follows explicit user direction or the proposal's clear project specs root. The protocol's authorized path-only relocation preserves captured history and the effective version.

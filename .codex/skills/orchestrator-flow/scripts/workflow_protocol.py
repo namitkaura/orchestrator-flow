@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-from workflow_artifacts import (ValidationError, all_findings, check_compatibility,
+from workflow_artifacts import (ValidationError, all_findings, capability_assignments, check_compatibility, execution_provider,
                                 require, validate_capability, validate_shape, validate_wrapper,
                                 validate_progress, work_scope, validate_review_scope, workflow_version, version_tuple)
 
@@ -51,6 +51,14 @@ def log_locations(log):
                 [e["details"]["to_dir"] for e in log["history"] if e["event"] == "feature-relocated"]))
 
 
+def version_at(log, event_count):
+    transitions = [e for e in log["history"] if e["event"] == "workflow-version-advanced"]
+    for entry in reversed(transitions):
+        if int(entry["id"]) <= event_count:
+            return entry["details"]["to_version"]
+    return transitions[0]["details"]["from_version"] if transitions else log["workflow_version"]
+
+
 def check_reference(reference, entries):
     target = entries.get(reference["event_id"])
     require(target is not None, f"Unknown/forward history reference {reference['event_id']}")
@@ -77,6 +85,7 @@ def check_references(value, entries):
 class Replay:
     def __init__(self, log):
         self.log = log
+        self.version = version_at(log, 0)
         self.directory = feature_directory(log, 0)
         self.directories = [self.directory]
         self.entries = {}
@@ -228,6 +237,7 @@ class Replay:
                              if e["event"] == "subagent-error" and e["details"]["invocation"]["trigger_event_id"] == context["trigger_event_id"])
             old = self.assignment(self.configuration_at(failed_id), assigned_role, failed_context)
             if last.get("helper"):
+                old["platform"] = last["helper"].get("provider", old["platform"])
                 old["assignment"] = {k: last["helper"][k] for k in ("model", "reasoning_effort")}
             changed = old != self.assignment(self.config, assigned_role, failed_context)
             if not changed and not directed:
@@ -245,7 +255,14 @@ class Replay:
             start = self.entries.get(context["trigger_event_id"], {}).get("details", {})
             if work_scope(start)["kind"] == "phase":
                 assignment = capability.get("stage_assignments", {}).get("intermediate_reviewer")
-        return {"platform": capability["platform"], "assignment": assignment}
+        settings = {k: v for k, v in assignment.items() if k != "provider"} if assignment is not None else None
+        return {"platform": execution_provider(capability, assignment), "assignment": settings}
+
+    def validate_configuration(self):
+        validate_capability(self.config)
+        require(version_tuple(self.version) >= (2, 2, 0) or
+                all("provider" not in a for a in capability_assignments(self.config["capability"])),
+                "Execution provider selection requires workflow version 2.2.0 or newer")
 
     def active_context(self, role):
         return self.contexts[self.starts[role]["trigger_event_id"]]
@@ -443,7 +460,7 @@ class Replay:
             require(event in {"spec-creation-started", "spec-revision-started"}, "First event must initialize a Planner cycle")
             require("initial_configuration" in details, "Initial event requires accepted configuration")
             self.config = deepcopy(details["initial_configuration"])
-            validate_capability(self.config)
+            self.validate_configuration()
             self.config_ref = entry_id
             self.configurations[entry_id] = deepcopy(self.config)
             require(details["branch_context"] == self.log["branch_context"], "Branch context disagrees with initialization")
@@ -451,7 +468,8 @@ class Replay:
         elif "initial_configuration" in details:
             raise ValidationError("Configuration initialization is only valid in the first event")
         if previous == "implementation_complete":
-            require(event == "feature-relocated" or event == "user-authorization-recorded" and details["kind"] == "checkpoint_recovery",
+            require(event in {"feature-relocated", "workflow-version-advanced"}
+                    or event == "user-authorization-recorded" and details["kind"] == "checkpoint_recovery",
                     "Completed work permits only checkpoint recovery authorization")
         target = previous
 
@@ -473,6 +491,13 @@ class Replay:
             self.user_revision_pending = False
             target = "spec_in_progress"
 
+        elif event == "workflow-version-advanced":
+            self.pair(entry, "Orchestrator", "Orchestrator")
+            require(details["from_version"] == self.version, "Version transition must start at the effective workflow version")
+            end = version_tuple(details["to_version"])
+            require((2, 0, 0) <= version_tuple(self.version) < end and end >= (2, 2, 0) and end[0] == 2,
+                    "Workflow version transition must move forward within major 2 to at least 2.2.0")
+            self.version = details["to_version"]
         elif event == "feature-relocated":
             self.pair(entry, "Orchestrator", "User")
             require(details["from_dir"] == self.directory, "Relocation source disagrees with recorded location")
@@ -834,7 +859,7 @@ class Replay:
                 require(keys[-1] in parent, f"{change['target']} is not configured; add or remove it with a complete /capability override")
                 require(parent[keys[-1]] == change["previous"], "Override previous value does not match effective configuration")
                 parent[keys[-1]] = deepcopy(change["new"])
-            validate_capability(self.config)
+            self.validate_configuration()
             self.config_ref = entry_id
             self.configurations[entry_id] = deepcopy(self.config)
 
@@ -855,6 +880,8 @@ class Replay:
             # With two helper assignments, an unattributed failure would be compared with the wrong model.
             require(not details["helper"] or "exploration_helpers" not in self.config["capability"]["roles"] or "assignment" in details["helper"],
                     "With exploration_helpers configured, a helper failure must name the helper assignment that applied")
+            require(not details["helper"] or "provider" not in details["helper"] or version_tuple(self.version) >= (2, 2, 0),
+                    "Helper failure provider requires workflow version 2.2.0 or newer")
             self.errors.setdefault(context["trigger_event_id"], []).append(details)
             self.last_error = {**details, "event_id": entry_id}
             self.inflight = role
@@ -977,8 +1004,10 @@ def replay(log, reader_version=None, previous=None):
         require(log["history"][:len(previous["history"])] == previous["history"], "History is append-only")
         replay(previous, reader_version)
         require(feature_directory(log, len(previous["history"])) == previous["feature_dir"], "Feature location changed without a new relocation event")
-        for key in ("feature", "workflow_version", "branch_context"):
+        for key in ("feature", "branch_context"):
             require(previous[key] == log[key], f"Immutable feature identity changed: {key}")
+        require(version_at(log, len(previous["history"])) == previous["workflow_version"],
+                "Workflow version changed without a transition from the preceding version")
     directory = validate_feature_directory(log["feature_dir"], log["feature"])
     for location in log_locations(log):
         validate_feature_directory(location, log["feature"])
@@ -996,6 +1025,7 @@ def replay(log, reader_version=None, previous=None):
         except ValidationError as exc:
             raise ValidationError(f"History {entry['id']} ({entry['event']}): {exc}") from exc
     require(state.directory == directory, "Effective feature directory disagrees with relocation history")
+    require(state.version == log["workflow_version"], "Effective workflow version disagrees with transition history")
     require(log["status"] == state.status, "Top-level status disagrees with history")
     require({key: log[key] for key in state.config} == state.config, "Effective configuration disagrees with override history")
     return state
@@ -1040,9 +1070,15 @@ def resume_action(log, observations=None, reader_version=None):
             and observations.get("invocation") in {"completed", "paused", "not_started"}
             and state.role_recovery_gate(state.last_error["invocation"]) is None):
         action = "retry_role"
+    version = reader_version or workflow_version()
+    advance = (delivery == "delivered" and version_tuple(version) >= (2, 2, 0)
+            and version_tuple(version) > version_tuple(state.version)
+            and not any(observations.get(key) for key in ("unrecorded_output", "unrecorded_approval", "artifact_handoff_pending"))
+            and (not state.inflight or observations.get("invocation") in {"paused", "not_started"}))
     role = state.inflight or ({"spec_in_progress": "Planner", "coding_in_progress": "Coder", "blocked": "Coder"}.get(state.status))
     active = state.active_context(role) if role in state.starts else None
     return {"status": state.status, "action": action, "workflow_action": state.next_action(),
+            **({"version_action": "advance_workflow_version", "installed_version": version} if advance else {}),
             "active_assignment": deepcopy(active),
             "capability": state.assignment(state.config, role, active) if active else None,
             "configuration": state.config, "configuration_ref": state.config_ref,
