@@ -1,5 +1,7 @@
 """Shared version and provider semantics, plus guest attribution and stop guards."""
 from copy import deepcopy
+from contextlib import nullcontext
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -8,14 +10,16 @@ import sys
 import tempfile
 import time
 import unittest
-from threading import Thread
+from threading import Event, Thread
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from flow_fixtures import Flow
 
 ROOT = Path(__file__).resolve().parents[1] / ".codex/skills/orchestrator-flow"
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "codex-hosted")]
-from guest_native import claude_command, codex_helper, models_differ, native_turn
+from app_server import AppServer
+from guest_native import claude_command, codex_helper, helper_turn, models_differ, native_turn
 from guest import handback, identity
 from validate_orchestrator_artifacts import prepare_handoff, prepare_version_advance
 from workflow_artifacts import ValidationError, validate_capability
@@ -139,17 +143,93 @@ class NativeBoundariesTests(unittest.TestCase):
         self.assertFalse(models_differ("haiku", ["claude-haiku-5-5"]))
         self.assertTrue(models_differ("claude-haiku-5-5", ["claude-sonnet-5-5"]))
 
-    def test_codex_helper_selects_consumer_repository_explicitly(self):
+    def test_codex_helper_checks_settings_and_keeps_command_evidence_separate(self):
         workspace = Path("consumer checkout").resolve()
         settings = {"model": "gpt-6-luna", "reasoning_effort": "medium"}
-        with patch("guest_native.signed_in", return_value=("codex", {})) as sign_in, patch(
-                "guest_native.subprocess.run", return_value=subprocess.CompletedProcess([], 0, "source evidence", "")) as run:
-            self.assertEqual(codex_helper("codex", "explorer", settings, "Inspect the source.", workspace),
-                             "source evidence")
-        sign_in.assert_called_once_with("codex", "codex", workspace)
-        argv = run.call_args.args[0]
-        self.assertEqual(argv[argv.index("-C") + 1], str(workspace))
-        self.assertNotIn("--skip-git-repo-check", argv)
+        thread = {"thread": {"id": "thread"}, "cwd": str(workspace), "model": "gpt-6-luna",
+                  "modelProvider": "openai", "reasoningEffort": "medium", "approvalPolicy": "never",
+                  "approvalsReviewer": "user", "sandbox": {"type": "workspaceWrite", "networkAccess": False}}
+        server = self.app_server(workspace, [
+            {"id": 1, "result": {}},
+            {"id": 2, "result": {"account": {"type": "chatgpt"}}},
+            {"id": 3, "result": thread},
+            self.item("other-turn", {"type": "commandExecution", "status": "completed", "command": "foreign"}),
+            self.item("turn", {"type": "commandExecution", "status": "completed", "command": "check good",
+                               "exitCode": 0, "aggregatedOutput": "observed pass"}),
+            {"id": "server-approval", "method": "item/commandExecution/requestApproval", "params": {}},
+            {"id": "server-mcp", "method": "mcpServer/elicitation/request", "params": {}},
+            {"id": 4, "result": {"turn": {"id": "turn", "status": "inProgress"}}},
+            self.item("turn", {"type": "commandExecution", "status": "failed", "command": "check bad",
+                               "exitCode": 7, "aggregatedOutput": "observed failure"}),
+            self.item("turn", {"type": "agentMessage", "phase": "final_answer", "text": "Finished reporting"}),
+            {"method": "item/agentMessage/delta", "params": {"threadId": "thread", "turnId": "turn",
+                                                            "delta": "raw-stream-only"}},
+            {"method": "turn/completed", "params": {"threadId": "thread", "turn": {"id": "turn", "status": "completed"}}},
+        ])
+        with patch("guest_native.native_cli", return_value=("codex", {})), patch(
+                "guest_native.AppServer", return_value=nullcontext(server)) as launch:
+            result = codex_helper("codex", "runner", settings, "Run the fixture checks.", workspace)
+        self.assertEqual(launch.call_args.args[:3], ("codex", workspace, {}))
+        sent = list(map(json.loads, server.process.stdin.getvalue().splitlines()))
+        self.assertEqual([entry.get("method") for entry in sent[:5]],
+                         ["initialize", "initialized", "account/read", "thread/start", "turn/start"])
+        start = sent[3]["params"]
+        self.assertEqual(start["cwd"], str(workspace))
+        self.assertTrue(start["ephemeral"])
+        self.assertEqual((start["sandbox"], start["approvalPolicy"], start["approvalsReviewer"]),
+                         ("workspace-write", "never", "user"))
+        self.assertEqual(sent[5]["result"], {"decision": "decline"})
+        self.assertEqual(sent[6]["result"], {"action": "decline"})
+        self.assertEqual(result["turn_status"], "completed")
+        self.assertEqual(result["command_event_count"], 2)
+        self.assertEqual([command["exit_code"] for command in result["commands"]], [0, 7])
+        self.assertEqual(result["refusal_count"], 2)
+        self.assertNotIn("raw-stream-only", json.dumps(result))
+
+    def test_turn_status_and_missing_command_evidence_remain_distinct(self):
+        for status in ("completed", "failed"):
+            with self.subTest(status=status):
+                turn = {"id": "turn", "status": status}
+                if status == "failed":
+                    turn["error"] = {"message": "fixture turn failed"}
+                server = self.app_server(Path.cwd(), [
+                    {"id": 1, "result": {"turn": {"id": "turn", "status": "inProgress"}}},
+                    self.item("turn", {"type": "agentMessage", "phase": "final_answer", "text": "Claimed a pass"}),
+                    {"method": "turn/completed", "params": {"threadId": "thread", "turn": turn}},
+                ])
+                result = helper_turn(server, {"thread": {"id": "thread"}}, "Run a check.")
+                self.assertEqual(result["turn_status"], status)
+                self.assertEqual(result["command_event_count"], 0)
+                self.assertEqual(result["commands"], [])
+                self.assertEqual("fixture turn failed" in result["notices"], status == "failed")
+
+    def test_cancelled_app_server_is_reaped(self):
+        cancel = Event()
+        popen = subprocess.Popen
+
+        def sleeper(argv, **kwargs):
+            return popen([sys.executable, "-c", "import time; time.sleep(30)"], **kwargs)
+
+        with patch("app_server.subprocess.Popen", side_effect=sleeper) as launch:
+            with AppServer("codex", Path.cwd(), os.environ.copy(), cancel.is_set) as server:
+                self.assertIsNone(server.process.poll())
+                cancel.set()
+                with self.assertRaises(InterruptedError):
+                    next(server.messages())
+            self.assertIsNotNone(server.process.poll())
+        self.assertEqual(launch.call_args.args[0], ["codex", "app-server", "--listen", "stdio://"])
+
+    @staticmethod
+    def item(turn_id, item):
+        return {"method": "item/completed", "params": {"threadId": "thread", "turnId": turn_id, "item": item}}
+
+    @staticmethod
+    def app_server(workspace, incoming):
+        server = AppServer("codex", workspace, {}, lambda: False)
+        server.process = SimpleNamespace(stdin=BytesIO())
+        for message in incoming:
+            server.lines.put((json.dumps(message) + "\n").encode("utf-8"))
+        return server
 
     def test_stop_waits_for_launched_process(self):
         with tempfile.TemporaryDirectory() as temp:

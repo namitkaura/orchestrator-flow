@@ -3,16 +3,20 @@ from __future__ import annotations
 
 import json
 import os
+from itertools import chain
+from pathlib import Path
 import shutil
 import subprocess
 import time
+
+from app_server import AppServer, stop
 
 
 def emit(**event):
     print(json.dumps(event, ensure_ascii=True), flush=True)
 
 
-def signed_in(provider, explicit, cwd):
+def native_cli(provider, explicit):
     binary = explicit or shutil.which(provider)
     if not binary:
         raise ValueError(f"{provider} CLI is unavailable on PATH.")
@@ -24,6 +28,11 @@ def signed_in(provider, explicit, cwd):
     else:
         conflicting = {"OPENAI_API_KEY", "OPENAI_BASE_URL", "CODEX_API_KEY", "CODEX_OPENAI_BASE_URL", "CODEX_ACCESS_TOKEN"}
     env = {key: value for key, value in os.environ.items() if key.upper() not in conflicting}
+    return binary, env
+
+
+def signed_in(provider, explicit, cwd):
+    binary, env = native_cli(provider, explicit)
     argv = ["auth", "status", "--json"] if provider == "claude" else ["login", "status"]
     try:
         result = subprocess.run([binary, *argv], cwd=cwd, env=env, capture_output=True,
@@ -73,17 +82,7 @@ def models_differ(requested, observed):
     )
 
 
-def stop(process):
-    if process.poll() is None:
-        process.terminate()
-        try:
-            process.wait(timeout=3)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
-
-
-def native_turn(argv, env, cwd, prompt, scratch, stop_file):
+def native_turn(argv, env, cwd, prompt, scratch, stop_file, before_stop=None):
     observed = {"models": []}
     input_path, output_path = scratch / "prompt", scratch / "stream"
     input_path.write_text(prompt, encoding="utf-8")
@@ -94,7 +93,7 @@ def native_turn(argv, env, cwd, prompt, scratch, stop_file):
             while True:
                 if stop_file and stop_file.exists():
                     stopped = True
-                    stop(process)
+                    break
                 offset = stream.tell()
                 line = stream.readline()
                 ended = process.poll() is not None
@@ -108,7 +107,11 @@ def native_turn(argv, env, cwd, prompt, scratch, stop_file):
         except KeyboardInterrupt:
             stopped = True
         finally:
-            stop(process)
+            try:
+                if before_stop:
+                    before_stop()
+            finally:
+                stop(process)
     return process.returncode, stopped, observed
 
 
@@ -147,21 +150,101 @@ def observe(line, observed):
         emit(event="warning", message=event.get("message") or event.get("subtype"))
 
 
-def codex_helper(explicit, kind, settings, prompt, workspace):
-    binary, env = signed_in("codex", explicit, workspace)
-    argv = [binary, "exec", "-C", str(workspace), "-s", "read-only" if kind == "explorer" else "workspace-write",
-            "-c", 'approval_policy="never"', "-c", 'approvals_reviewer="user"',
-            "-c", 'model_provider="openai"', "--ephemeral"]
-    if settings["model"] != "platform_default":
-        argv += ["-m", settings["model"]]
-    if settings["reasoning_effort"] not in {"platform_default", "not_supported"}:
-        argv += ["-c", "model_reasoning_effort=" + json.dumps(settings["reasoning_effort"])]
-    context = ("Act as a read-only Orchestrator Flow exploration helper. Report evidence and gaps."
+def helper_thread(server, kind, settings, workspace):
+    account = server.request("account/read", {"refreshToken": False}).get("account") or {}
+    if account.get("type") != "chatgpt":
+        raise ValueError("Codex App Server does not report the accepted ChatGPT sign-in.")
+    explorer = kind == "explorer"
+    model = settings["model"]
+    effort = settings["reasoning_effort"]
+    params = {"cwd": str(workspace), "ephemeral": True, "modelProvider": "openai",
+              "sandbox": "read-only" if explorer else "workspace-write", "approvalPolicy": "never",
+              "approvalsReviewer": "user",
+              "config": {"sandbox_workspace_write": {"network_access": False, "writable_roots": []}}}
+    if model != "platform_default":
+        params["model"] = model
+    if effort not in {"platform_default", "not_supported"}:
+        params["config"]["model_reasoning_effort"] = effort
+    thread = server.request("thread/start", params)
+    sandbox = thread["sandbox"]
+    if (thread["approvalPolicy"] != "never" or thread["approvalsReviewer"] != "user"
+            or sandbox["type"] != ("readOnly" if explorer else "workspaceWrite")
+            or sandbox.get("networkAccess") or sandbox.get("writableRoots")):
+        raise ValueError("Codex App Server did not apply the requested helper sandbox and approval settings.")
+    if Path(thread["cwd"]).resolve() != workspace.resolve() or thread["modelProvider"] != "openai":
+        raise ValueError("Codex App Server did not select the intended checkout and first-party provider.")
+    if ("model" in params and thread["model"] != model
+            or "model_reasoning_effort" in params["config"] and thread.get("reasoningEffort") != effort):
+        raise ValueError(f"Codex helper settings differ from the accepted assignment: "
+                         f"{thread['model']}, effort {thread.get('reasoningEffort')}.")
+    return thread
+
+
+def clip(text, limit):
+    return text[:limit] + "…" if len(text) > limit else text
+
+
+def helper_turn(server, thread, prompt):
+    thread_id = thread["thread"]["id"]
+    commands, notices = [], []
+    command_count = 0
+    answer = ""
+    final_answer = False
+    rerouted_model = None
+    status = "unconfirmed"
+    early = []
+    relevant = {"item/completed", "turn/completed", "error", "warning", "guardianWarning", "model/rerouted"}
+    try:
+        turn = server.request("turn/start", {"threadId": thread_id, "input": [{"type": "text", "text": prompt}]},
+                              lambda message: early.append(message) if message["method"] in relevant else None)
+        turn_id = turn["turn"]["id"]
+        for message in chain(early, server.messages()):
+            method, params = message.get("method"), message.get("params", {})
+            if params.get("threadId") != thread_id or params.get("turnId", params.get("turn", {}).get("id")) != turn_id:
+                continue
+            if method == "turn/completed":
+                status = params["turn"]["status"]
+                error = params["turn"].get("error")
+                if error:
+                    notices.append(clip(error["message"], 300))
+                break
+            if method == "item/completed":
+                item = params["item"]
+                if item["type"] == "commandExecution":
+                    command_count += 1
+                    if len(commands) < 8:
+                        commands.append({"command": clip(item["command"], 240), "status": item["status"],
+                                         "exit_code": item.get("exitCode"), "output": clip(item.get("aggregatedOutput") or "", 400)})
+                elif item["type"] == "agentMessage":
+                    phase = item.get("phase")
+                    if phase == "final_answer" or phase is None and not final_answer:
+                        answer = clip(item["text"], 1800)
+                        final_answer = phase == "final_answer"
+            elif method == "model/rerouted":
+                rerouted_model = clip(params["toModel"], 120)
+            elif method in {"error", "warning", "guardianWarning"} and len(notices) < 5:
+                notices.append(clip(params.get("message") or (params.get("error") or {}).get("message", method), 300))
+    except InterruptedError as exc:
+        status = "interrupted"
+        notices.append(str(exc))
+    except (ValueError, OSError) as exc:
+        notices.append(clip(str(exc), 300))
+    if rerouted_model:
+        notices.append(f"Model rerouted to {rerouted_model}. Accepted-model evidence is unverified.")
+    return {"turn_status": status, "report": answer, "commands": commands, "command_event_count": command_count,
+            "refusals": server.refusals, "refusal_count": server.refusal_count, "notices": notices}
+
+
+def codex_helper(explicit, kind, settings, prompt, workspace, cancelled=lambda: False):
+    binary, env = native_cli("codex", explicit)
+    context = ("Act as a read-only Orchestrator Flow explorer. Inspect the actual sources and cite file and line evidence."
                if kind == "explorer" else
-               "Act as an Orchestrator Flow check runner. Run the lead's exact checks. Report commands, actual "
-               "exit status, results and limitations. Do not intentionally edit project files or publish.")
-    result = subprocess.run([*argv, "-"], input=context + "\n" + prompt, env=env,
-                            capture_output=True, encoding="utf-8", errors="replace")
-    if result.returncode or not result.stdout.strip():
-        raise ValueError(f"Codex helper could not complete: {result.stderr.strip() or result.returncode}")
-    return result.stdout.strip()
+               "Act as an Orchestrator Flow runner. Run the lead's exact checks. Report actual exit statuses and results.")
+    context += (" Do not intentionally edit project files or publish. Use native tools and report any limitations. "
+                "Keep the final report concise.")
+    with AppServer(binary, workspace, env, cancelled) as server:
+        server.initialize()
+        thread = helper_thread(server, kind, settings, workspace)
+        result = helper_turn(server, thread, context + "\n" + prompt)
+    return {"account": "chatgpt", "model": thread["model"], "effort": thread.get("reasoningEffort"),
+            "sandbox": thread["sandbox"]["type"], "approval_policy": "never", "approval_reviewer": "user", **result}

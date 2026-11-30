@@ -1,5 +1,14 @@
 # Codex-hosted delegation validation
 
+## Nested Codex App Server transport
+
+- The single Windows CLI 0.172.0 diagnostic accepted `codex exec -c features.unified_exec=false` and started a turn. The trace still reported unified exec and the same missing package-identity failure before PowerShell ran. The CLI did not expose the effective flag value.
+- A native Claude Architect called both helper kinds through the MCP tool in a disposable repository. App Server echoed ChatGPT auth, GPT-6 Luna at medium effort, approval policy `never`, reviewer `user`, and the expected read-only explorer and workspace-write runner sandboxes. Both turns completed. The explorer's command and the runner's two commands all failed before launch with the same Windows package-identity diagnostic. Neither direct source access nor check execution was observed. The nested results retained the actual failed command events and their diagnostics.
+- The native in-app Codex fallback read the separate fixture's source marker at line 1 and verified the passing and intentionally failing checks at actual process exit codes 0 and 7. Scripted protocol tests covered refusal and failed-turn handling.
+- Claude received 1,062 UTF-8 bytes for the nested explorer and 1,706 for the nested runner. For comparison, a separately instrumented one-command App Server explorer consumed 38,145 raw bytes. The helper returns the bounded event summary rather than the stream.
+
+The stdlib `app_server.py` client provides process lifetime, initialization, request/reply routing and notification delivery. The Claude-hosted implementation can reuse that client for its own role lifecycle and approval handling.
+
 ## Simplified launcher
 
 - The launcher uses the native Claude CLI and `flow-*` agents. It retains a small handback channel and Codex helper relay. The production launcher fell from about 1,110 lines across four modules to about 380 across two modules.

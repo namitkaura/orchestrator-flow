@@ -8,10 +8,12 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import time
 from uuid import uuid4
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "scripts"))
+from app_server import AppServerExitUnconfirmed
 from guest_native import claude_command, codex_helper, emit, models_differ, native_turn, signed_in
 from validate_orchestrator_artifacts import prepare_handoff, read_json
 from workflow_artifacts import ValidationError, require
@@ -52,15 +54,30 @@ def serve(log_path, invocation, routes, codex, capture, workspace):
         elif method == "tools/call":
             try:
                 name, args = request["params"]["name"], request["params"].get("arguments", {})
+                failed = False
                 if name == "handback":
                     message = handback(log_path, invocation, capture, args["wrapper"])
                 elif name == "helper":
                     route = routes[args["kind"]]
                     require(route["platform"] == "codex", "Use native Agent for the accepted Claude helper.")
-                    message = codex_helper(codex, args["kind"], route["assignment"], args["request"], workspace)
+                    active = capture.parent / "helper-running"
+                    require(not active.exists(), "Prior Codex App Server exit is unconfirmed.")
+                    active.touch()
+                    confirmed = True
+                    try:
+                        report = codex_helper(codex, args["kind"], route["assignment"], args["request"], workspace,
+                                              (capture.parent / "helper-stop").exists)
+                    except AppServerExitUnconfirmed:
+                        confirmed = False
+                        raise
+                    finally:
+                        if confirmed:
+                            active.unlink(missing_ok=True)
+                    failed = report["turn_status"] != "completed"
+                    message = json.dumps(report, ensure_ascii=False, separators=(",", ":"))
                 else:
                     raise ValidationError("Unknown tool")
-                reply["result"] = {"content": [{"type": "text", "text": message}]}
+                reply["result"] = {"isError": failed, "content": [{"type": "text", "text": message}]}
             except (ValueError, KeyError, TypeError, OSError) as exc:
                 reply["result"] = {"isError": True, "content": [{"type": "text", "text": str(exc)}]}
         else:
@@ -99,6 +116,15 @@ def authorize(state, invocation):
                 and authorization.get("kind") == "coding" and authorization.get("decision") == "granted"
                 and authorization.get("scope_epoch") == state.scope_epoch,
                 "Coder needs current explicit coding authorization for this assignment.")
+
+
+def stop_helper(scratch):
+    (scratch / "helper-stop").touch()
+    deadline = time.monotonic() + 8
+    while (scratch / "helper-running").exists():
+        if time.monotonic() >= deadline:
+            raise ValueError("Codex App Server exit is unconfirmed; reconcile helper liveness before conflicting work.")
+        time.sleep(0.1)
 
 
 def prompt(state, invocation, routes, log_path, skill, python, context, helper):
@@ -163,7 +189,9 @@ def run(args):
                        json.dumps(invocation), json.dumps(routes), args.codex_bin or "", str(capture), str(workspace)]
             mcp = {"mcpServers": {"orchestrator_flow": {"command": command[0], "args": command[1:]}}}
         argv = claude_command(binary, role, route["assignment"], session, bool(resume), routes, mcp)
-        code, stopped, observed = native_turn(argv, env, workspace, text, scratch, args.stop_file)
+        before_stop = (lambda: stop_helper(scratch)) if any(route["platform"] == "codex" for route in routes.values()) else None
+        code, stopped, observed = native_turn(argv, env, workspace, text, scratch, args.stop_file,
+                                              before_stop=before_stop)
         session = observed.get("session") or session
         if helper and observed.get("result"):
             emit(event="helper_return", report=observed["result"], observed=observed["models"])
