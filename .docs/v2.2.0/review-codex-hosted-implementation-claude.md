@@ -38,13 +38,14 @@ The flow must also behave the same on Windows, macOS and other platforms. **The 
 | **M4:** nothing should be platform-specific; a stop that leaves a process running is not the end of the world, because Git checkpoints let damage be reverted; stopping an active Coder is very rare. | **Agreed; this reverses my first recommendation.** I had proposed keeping the Windows Job Object and adding a POSIX process-group path. Both are platform-specific machinery for a rare manual event, and they burden every run. **Revised:** delete the Job Object and do not add process groups. Stop by ending the guest CLI process with the ordinary cross-platform process API. Accept that a stray descendant could survive; the next checkpoint diff or the Reviewer catches it, and Git reverts it. The contract amendment below says so. |
 | **S1–S3:** always use native tools; anything simpler and smoother is better. | **Agreed.** S1 now carries most of the review. S2 and S3 stand, and the new M5 extends the same reasoning to the remaining process-integrity stops. |
 | General: no rigorous scaffolding for rare cases; no hash checks; a task-log oddity does not matter; stop only for outcome failures. | **Agreed.** I re-ran the whole review against this rule. The revised verdict, findings, components, contract changes and tests below follow from it. Shared-runtime gates outside this commit are noted as a follow-up rather than findings, because the review was scoped to `9d9826b`. |
+| Call out every place where the implementation overcomplicates things against these goals. | **Done** in the [complete overcomplication catalogue](#complete-overcomplication-catalogue). It covers the guest modules, the Codex instructions and the shared-runtime changes in this commit. It also corrects one of my own first-version recommendations: keeping `--restricted` (O19). |
 
 ## Verdict
 
 **The workflow core is right. The guest layer should be reduced to a thin, platform-neutral launcher for a guest that keeps its native tools. Do that before the Claude-hosted direction, so the second implementation does not copy the current shape.**
 
 - **Approval structure: preserved.** I found no path that weakens it.
-- **Shared runtime: good, keep it.** This covers the optional provider field, the version-update event, replay checks, atomic log writes and intermediate-Reviewer provider matching. It is small, matches the contract and is tested.
+- **Shared runtime: good; keep it, with two gates softened.** This covers the optional provider field, the version-update event, atomic log writes and intermediate-Reviewer provider matching. It is small, matches the contract and is tested. The exceptions are the liveness preconditions on version advancement and the per-checkpoint version check (O34, O35).
 - **Guest layer: almost all of it fails the bar.** About 1,100 lines (`guest.py` 511, `guest_native.py` 241, `guest_process.py` 120, `guest_workspace.py` 237) mainly do four things:
   - replace the guest's native tools with weaker custom tools;
   - make the metadata-only Orchestrator predeclare Coder files and commands;
@@ -72,7 +73,16 @@ The flow must also behave the same on Windows, macOS and other platforms. **The 
 2. **Does it preserve normal agent autonomy?** No. Guests lose their native tools, cannot choose their own files or commands, and are killed by timeouts (M1–M3).
 3. **Is the runtime unnecessarily complicated?** Yes, substantially (S1, M4, M5).
 4. **What should remain, be simplified or be removed?** See the [component table](#components).
-5. **Are any safeguards disproportionately brittle?** Yes. These are the hard timeouts, predeclared scope, the `.exe` tests, Windows-only containment, the hash, HEAD and log-equality gates, the stops for delivery reconciliation, environment refusal, the exact tool-inventory match and the mid-turn model abort.
+5. **Are any safeguards disproportionately brittle?** Yes. The main ones are:
+   - the hard timeouts;
+   - predeclared scope and the `.exe` tests;
+   - Windows-only containment;
+   - the hash, HEAD and log-equality gates;
+   - the stops for delivery reconciliation;
+   - refusing to launch over environment variables;
+   - the exact tool-inventory match and the mid-turn model abort.
+
+   The [complete overcomplication catalogue](#complete-overcomplication-catalogue) lists all 37 items by location.
 6. **Should the contract or the Claude-hosted proposal change?** Yes. The contract needs four changes: a best-effort stop rule, a scope sentence, an outcome-over-process principle and the requestor exception. The Claude-hosted proposal needs a short engineering-direction paragraph.
 7. **What must be corrected before the next implementation?** Decide S1 and the contract changes, then remove M1, M2, M4 and M5 in the Codex-hosted code. Nothing in the shared runtime blocks the next implementation.
 
@@ -167,7 +177,9 @@ Role boundaries come from what each native role already has:
 | Planner | Read tools plus edit tools | Writes its spec files and research, as native Planner does |
 | Coder | Read tools, edit tools and shell | Same authority as native `flow-coder`; Orchestrator-owned files are protected by its contract, as today |
 
-`--permission-mode dontAsk` with role-appropriate allowed tools keeps "no borrowed authority": the guest cannot get approvals from the user.
+`--permission-mode dontAsk` with role-appropriate allowed tools keeps "no borrowed authority": the guest cannot get approvals from the user, and it never waits on a prompt.
+
+Otherwise, run the guest the way the native agent runs. My first version kept `--restricted`, which ignores user and project settings. I withdraw that: the native Claude flow uses the user's settings, and stripping them makes the guest a different agent from the one the user configured. The same goes for disabling hooks and connectors (O19).
 
 Keep a small MCP server only for what native tools cannot do:
 - **`handback`/`coordinate`:** the validated in-turn return.
@@ -187,11 +199,100 @@ This removes most of `guest.py` and nearly all of `guest_workspace.py`, and it r
 - **Tool inventory.** Do not require an exact advertised tool set (`guest_native.py:153-156`); any CLI update would break every launch. At most, check that the named tools are present.
 - **Model.** Do not abort mid-turn on a model change (`:160-164`). The Claude protocol already treats Fable's automatic fallback as an acknowledged limitation. Report the served model with the return and let the Orchestrator note it. Never discard the turn's work over it.
 
+## Complete overcomplication catalogue
+
+This lists every place in `9d9826b` that adds machinery, limits or stops beyond what a good outcome and the approval structure need. M1–M5 and S1–S3 above are the most consequential ones; they are listed again here by location so the catalogue is complete.
+
+Each entry gives one action:
+- **Remove:** delete it.
+- **Native:** S1 replaces it with the harness's own tool or behaviour.
+- **Soften:** report it and continue, instead of stopping.
+
+### Launch and request handling (`guest.py`)
+
+| # | Where | What it does | Why it violates the goal | Action |
+| --- | --- | --- | --- | --- |
+| O1 | `guest.py:396`, `guest_process.py` | Windows-only launch and Job Object | Platform-specific code for a rare manual stop (M4) | Remove |
+| O2 | `guest.py:60-67` | `claude` and `codex` must be `.exe`, with a hard-coded `~/.local/bin/claude.exe` fallback | Fails on every non-Windows platform | Remove; use `shutil.which` |
+| O3 | `guest.py:90-96` | Request keys are a closed set; context is capped at 60,000 characters; the invocation must have exactly three keys | A long but legitimate context or an extra field blocks the launch | Remove the caps; ignore unknown keys |
+| O4 | `guest.py:105-119` | Re-derives at launch: current-version log, `capability.platform == "codex"`, Git root case-folded equality, role per status, trigger, attempt number, recovery gate, review yield, log equality and delivered checkpoints | It duplicates the Orchestrator's dispatch decision. Any disagreement, such as a case difference in a path, stops the launch. The recorder already enforces the approval structure when the return is recorded. | Remove, keeping at most the coding-authorization check |
+| O5 | `guest.py:70-88`, `:138-141` | `planner_paths` re-implements the revision-scope and approval-order logic to compute where Planner may write | It is a second copy of the protocol's ordering rules, used only to restrict file writes. The Planner contract and the recorder already govern this. | Native |
+| O6 | `guest.py:127-146`, `:167-174` | Predeclared `write_paths` and `checks`, with `.exe`-only checks (M2) | It requires knowledge the Orchestrator does not have | Remove |
+| O7 | `guest.py:154`, `:164-166`, `:263-264` | SHA-256 hash of the task log in the manifest, checked again when the tool server starts | A hash check over process state, which the user explicitly does not want | Remove |
+| O8 | `guest.py:399-400`, `:412-413` | The request file and control directory must be outside the checkout; the control directory must not already exist | An ordinary path choice fails the launch | Remove |
+| O9 | `guest.py:404-407` | A resume handle must match workspace, feature, invocation and route exactly | If anything in that tuple changes (a settings correction, a moved checkout), resuming is refused, although the native CLI resumes by session ID alone | Soften: resume by session ID, and fall back to a fresh session if the CLI cannot resume |
+| O10 | `guest.py:466-469` | A valid return is withheld as `unrecorded_return` and the turn reports `blocked` when checkpoint delivery is uncertain | The work is done and valid, but the flow stops over a push status | Soften: hand back the return, then push or retry in conversation |
+| O11 | `guest.py:488`, `:348` | 15-minute lead and 220-second helper timeouts (M1) | They kill ordinary work | Remove |
+
+### The custom tool server (`guest.py`, `guest_workspace.py`)
+
+| # | Where | What it does | Why it violates the goal | Action |
+| --- | --- | --- | --- | --- |
+| O12 | `guest.py:212-255`, `guest_workspace.py` | Fourteen custom tools replace the native ones (M3) | The guest is weaker than the same agent running natively | Native; keep only `handback`/`coordinate`, the cross-provider `helper` and optionally `question`/`progress` |
+| O13 | `guest.py:295-299` | A `contract` tool that reads the role's reference files from an allowlist | Native `Read` does this | Native |
+| O14 | `guest.py:280-284` | A `.ready` file handshake: every tool call polls for up to 5 seconds and fails with "the host has not verified this native session" | A timing race that can fail tool calls for no outcome reason | Remove |
+| O15 | `guest.py:40-57`, `:228-229` | Expands `$ref`s to build the `handback` input schema, then validates the input again with `jsonschema`, then runs full `prepare_handoff` validation | Three layers of validation for the same object | Simplify: accept `wrapper` as an object and run only `prepare_handoff`, returning its diagnostics to the guest |
+| O16 | `guest.py:301-330` | The helper tool enforces a 5,000-character request cap and requires the runner checks to be predeclared IDs. A helper timeout touches the stop file, which **kills the lead**. | A slow helper ends the whole role turn | Remove the caps and the stop; a helper failure is a message to the lead |
+| O17 | `guest.py:355-359`, `:380-383` | A runner must execute every requested check ID or the helper call fails; evidence is only `{check_id, exit_code}` | If the model reasonably skips or merges a check, the work is discarded. The lead also cannot see the failure output. | Native: the runner reports its own results, as in the native flow |
+| O18 | `guest_workspace.py:28-77`, `:82-86`, `:145-215`, `:222-237` | Path checks for symlinks, junctions, hardlinks, reserved names and invalid characters; log byte-equality and HEAD equality before every write; a single-substring edit tool capped at 150,000 characters; a custom commit, push and delivery-verification implementation; a 180-second check that kills the turn | Each line is a new stop on a process anomaly, and the native Coder already commits and pushes with `git` and `checkpoint_state.py` | Native |
+
+### The native CLI layer (`guest_native.py`)
+
+| # | Where | What it does | Why it violates the goal | Action |
+| --- | --- | --- | --- | --- |
+| O19 | `guest_native.py:78-84` | `--restricted`, `--tools ""`, `--disable-slash-commands`, `disableAllHooks`, `disableClaudeAiConnectors`, `--system-prompt-snapshot off` | The guest is stripped of the user's own settings, hooks, connectors and tools, so it is not the agent the user configured. I wrongly kept `--restricted` in my first version. | Remove; keep `--agent`, `dontAsk` and the role's allowed tools |
+| O20 | `guest_native.py:28-43` | Refuses to launch over environment overrides (S2) | A common API key in the environment blocks every launch | Soften: strip the variables |
+| O21 | `guest_native.py:46-59` | Sign-in check requires four exact Claude JSON fields. The Codex check requires the literal line "Logged in using ChatGPT". It runs again for every helper. | Any wording or field change in either CLI blocks all launches | Soften: check once per launch that the CLI reports logged in; report the method |
+| O22 | `guest_native.py:18-19`, `:62-68` | Hard-coded effort lists and a model-name regex | A new effort level or model spelling from either vendor is rejected until this file is edited | Remove; pass settings through and let the CLI reject what it does not support |
+| O23 | `guest_native.py:95-98`, `:148-152`, `:160-164` | Exact model and effort matching at init and on every assistant event (S3) | It aborts mid-turn on an acknowledged fallback | Soften: report the served model with the return |
+| O24 | `guest_native.py:153-156` | Exact tool-inventory match (S3) | Any CLI update breaks every launch | Remove |
+| O25 | `guest_native.py:145`, `:200-201` | The session init and the result must carry the exact session ID and `user_message_uuids == [turn]` | It depends on a stream field that a CLI update could rename; the `handback` tool already attributes the return | Soften: use the `handback` input as the attribution, and treat the stream identity as a report |
+| O26 | `guest_native.py:206-208` | A nonzero CLI exit fails the turn **even after a valid handback** | Valid, finished work is thrown away over an exit code | Soften: a valid handback wins |
+| O27 | `guest_native.py:216-239`, `guest.py:339` | The Codex helper runs with `-s read-only`, its shell and exec disabled, `--ignore-user-config --ignore-rules`, in a **temporary directory outside the repository**. It fails if Codex executed any command and requires exactly one thread and an exact turn sequence. | A Codex explorer can see the code only through the custom MCP tools, and a Codex runner cannot run anything. The exact-sequence check breaks on any Codex output change. | Native: run in the workspace with the same settings a native Codex helper of that kind uses, and take its final message |
+| O28 | `guest_native.py:49-50`, `:227-229` | 20-second sign-in timeout, 230-second helper timeout, `CREATE_NO_WINDOW` | Timeouts and a Windows-only flag | Remove the timeouts; guard the flag with `os.name` |
+| O29 | `guest.py:352`, `guest_native.py:241`, and the diagnostics throughout | Helper reports clipped to 6,000 characters; diagnostics clipped to 600–900 | The lead loses evidence it asked for | Remove the clipping, or set it far higher |
+
+### Instructions (`claude-guest.md`, `orchestrator.md`, `SKILL.md`)
+
+| # | Where | What it does | Why it violates the goal | Action |
+| --- | --- | --- | --- | --- |
+| O30 | `claude-guest.md:9-17` | Tells the Orchestrator to reconcile delivery and liveness before every dispatch, and to author `write_paths` and `checks`, with "exact native executable" guidance | It makes every dispatch a ceremony and asks the Orchestrator for knowledge it does not have | Rewrite: dispatch is the invocation plus context |
+| O31 | `claude-guest.md:25` | "The declared MCP tools check the accepted workspace, role and scope on each mutation" | It documents O12 and O18 | Rewrite for native tools |
+| O32 | `claude-guest.md:35-39` | Stop procedure: keep the session attached until `active_processes: 0` is verified; otherwise preserve ownership and run the recovery reference | Verified termination is the rule this review amends; this paragraph makes a rare stop into a recovery procedure | Rewrite: end the process, then compare the working tree with the last checkpoint |
+| O33 | `orchestrator.md` step 6, `SKILL.md` | "Establish existing writer liveness before replacement" and "deliver an applicable version advancement before dependent work" | They add stops at every resume | Soften, in line with O34 |
+
+### Shared-runtime changes in this commit
+
+These are in the byte-identical shared files, so they change both integrations together. They are smaller than the guest-layer items, and none blocks the Claude-hosted direction, but they follow the same pattern.
+
+| # | Where | What it does | Why it violates the goal | Action |
+| --- | --- | --- | --- | --- |
+| O34 | `validate_orchestrator_artifacts.py:219-237`, `workflow_protocol.py:1073-1077`, and the `--invocation paused/not_started` flag | Version advancement is refused unless delivery is reconciled, no return or approval is unrecorded, and an active role is verified as paused or not started | Recording "this log is now 2.2.0" is bookkeeping. Gating it on liveness means an uncertain push or a running guest prevents using providers at all. | Soften: append the advancement with the next Orchestrator log write, with no liveness precondition |
+| O35 | `checkpoint_state.py:355-356`, `workflow_protocol.py:1009-1010` | Each committed checkpoint's `workflow_version` must equal the version derived at that position, or the checkpoint check fails | A consistency check over recorded process state. It can fail only if something odd was written, which is the case the user does not want to stop for. | Remove |
+| O36 | Shared-protocol text (`workflow-protocol.md`, host switching) | "Reconcile ... actual guest liveness and delivery" before continuing in another host | It makes switching hosts a reconciliation procedure | Soften: switch at a role boundary and continue |
+
+### Tests and harness
+
+| # | Where | What it does | Action |
+| --- | --- | --- | --- |
+| O37 | `tests/test_heterogeneous_delegation.py` (225 lines), `tests/native_codex_guest.py` (386 lines), `tests/test_checkpoint.py` additions | They pin the gates above. The native harness also plays the Orchestrator by hand. | Delete the tests for the removed gates along with the gates. Keep the provider-resolution, version-event and handback-recording tests. Replace the harness with the one real Orchestrator-driven run in [Testing-only](#testing-only). |
+
+**What stays.** Seven pieces survive the catalogue:
+- provider resolution;
+- the version event as a plain recorded event;
+- the launcher;
+- the `handback` tool and its in-turn diagnostics;
+- the cross-provider helper call;
+- terminate/kill for stops;
+- the existing recorder.
+
+That is the whole mechanism the contract needs.
+
 ### Components
 
 | Component | Recommendation |
 | --- | --- |
-| Shared runtime changes: provider, version event, `advance-version`, `write_verified_log`, replay version checks, intermediate-Reviewer provider | **Keep as is** |
+| Shared runtime changes: provider, version event, `advance-version`, `write_verified_log`, intermediate-Reviewer provider | **Keep.** Soften the advancement preconditions (O34) and remove the per-checkpoint version check (O35). |
 | `guest.py` | **Reduce to the launcher:** build the prompt and context, keep the session and resume handle, run the `handback` tool and the cross-provider `helper`, and record the final return. Keep only the coding-authorization and approved-upstream checks. Remove the workspace tool specs, `write_paths`, `checks`, `.exe` tests, hashes, the log-equality and HEAD gates, delivery blocks and the timeout. |
 | `guest_native.py` | **Keep, slimmed:** the CLI invocation with native tools, stream parsing and sign-in reporting. Apply S2 and S3. Let the Codex helper keep its native tools and settings. Remove `CREATE_NO_WINDOW` and the timeout. |
 | `guest_process.py` | **Remove.** Use plain `Popen` with terminate/kill. |
@@ -217,8 +318,9 @@ This removes most of `guest.py` and nearly all of `guest_workspace.py`, and it r
 - **The version update is implemented as agreed:**
   - one event plus the top-level update;
   - replay derives the effective version;
-  - providers require 2.2.0 or later;
-  - advancement waits for a quiet point.
+  - providers require 2.2.0 or later.
+
+  Its liveness preconditions and per-checkpoint version check are over-built (O34, O35).
 - **Return attribution:** the wrapper comes from the `handback` tool input and names the session and turn. That covers the PoC's false-success case with little code. Keep it.
 - **Wrapper relay:** the Orchestrator relays the wrapper to `record-handoff`, matching native Codex returns.
 - **Same-provider behaviour:** with no `provider` set, existing configurations resolve as before (`workflow_protocol.py:255-259`).
@@ -300,7 +402,8 @@ Add a short "Engineering direction from the first implementation" paragraph:
 | A Coder autonomy | Confirmed (M2, S1) | — |
 | B helper OS permissions | Accept | No |
 | C version-event requestor | Accept, with a one-line wording fix | No |
-| Shared runtime and version update | Accept | No |
+| Catalogue O1–O37: every overcomplication by location | Remove, native or soften, as listed | O1–O33 with the fixes above; O34–O37 no |
+| Shared runtime and version update | Accept, with O34 softened and O35 removed | No |
 | Shared-runtime gate audit (no hash checks, outcome-only stops) | Roadmap follow-up | No |
 | Seven Windows test failures | Testing-only; not a regression. Fix the venv path before Claude-hosted Windows tests | No |
 | One real Codex-Orchestrator-driven run on Windows and macOS | Testing-only | After the fixes |
