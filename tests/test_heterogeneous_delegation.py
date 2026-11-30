@@ -213,31 +213,31 @@ class NativeBoundariesTests(unittest.TestCase):
                 self.assertTrue(result["settings_mismatch"])
                 self.assertIn("instead of the accepted", result["notices"][0])
 
-    @unittest.skipUnless(os.name == "nt", "Windows standalone CLI launch context")
-    def test_only_the_known_standalone_codex_child_drops_registered_core(self):
+    def test_only_the_reported_desktop_runtime_inherits_registered_core(self):
         root = Path.cwd().resolve()
-        standalone = root / "Programs/OpenAI/Codex/bin/codex.exe"
-        packaged = root / "WindowsApps/fixture/codex.exe"
-        release = root / "packages/standalone/releases/fixture/bin/codex.exe"
-        resolve = Path.resolve
-
-        def resolve_installer_link(path):
-            return release if path == standalone else resolve(path)
-
-        for binary, desktop, inherited in ((standalone, packaged, None), (release, packaged, None), (packaged, packaged, "1"),
-                                           (standalone, standalone, "1"), (root / "other/codex.exe", packaged, "1")):
-            parent = {**os.environ, "LOCALAPPDATA": str(root), "CODEX_APP_RUNTIME_CLI_PATH": str(desktop),
-                      "CODEX_WINDOWS_REGISTERED_CORE": "1", "CODEX_SANDBOX_NETWORK_DISABLED": "1"}
-            with self.subTest(binary=binary, desktop=desktop), patch("guest_native.os.environ", parent), \
-                    patch.object(Path, "resolve", resolve_installer_link), \
+        desktop = root / "desktop" / "codex"
+        alias = root / "desktop" / ".." / "desktop" / "codex"
+        custom = root / "custom" / "codex"
+        for binary, runtime, selector, expected in (
+                (desktop, desktop, "1", "1"), (alias, desktop, "1", "1"), ("codex", desktop, "1", "1"),
+                (custom, desktop, "1", None), (custom, None, "1", None), (desktop, desktop, None, None)):
+            parent = {"CODEX_SANDBOX_NETWORK_DISABLED": "1"}
+            if runtime:
+                parent["CODEX_APP_RUNTIME_CLI_PATH"] = str(runtime)
+            if selector:
+                parent["CODEX_WINDOWS_REGISTERED_CORE"] = selector
+            original = parent.copy()
+            with self.subTest(binary=binary, runtime=runtime, selector=selector), patch("guest_native.os.environ", parent), \
+                    patch("guest_native.shutil.which", side_effect=lambda name: str(desktop) if name == "codex" else None), \
                     patch("guest_native.AppServer", side_effect=OSError("probe boundary")) as spawn:
                 with self.assertRaisesRegex(OSError, "probe boundary"):
                     codex_helper(str(binary), "explorer", {}, "fixture", root)
                 child = spawn.call_args.args[2]
-                self.assertEqual(child.get("CODEX_WINDOWS_REGISTERED_CORE"), inherited)
-                self.assertEqual(child["CODEX_SANDBOX_NETWORK_DISABLED"], "1")
-                self.assertEqual(child["CODEX_APP_RUNTIME_CLI_PATH"], str(desktop))
-                self.assertEqual(parent["CODEX_WINDOWS_REGISTERED_CORE"], "1")
+                expected_env = original.copy()
+                if expected is None:
+                    expected_env.pop("CODEX_WINDOWS_REGISTERED_CORE", None)
+                self.assertEqual(child, expected_env)
+                self.assertEqual(parent, original)
 
     def test_mid_turn_model_substitution_preserves_evidence_and_marks_assignment_mismatch(self):
         server = self.app_server(Path.cwd(), [

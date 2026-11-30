@@ -256,12 +256,10 @@ def helper_turn(server, thread, prompt):
 
 def codex_helper(explicit, kind, settings, prompt, workspace, cancelled=lambda: False):
     binary, env = native_cli("codex", explicit)
-    if os.name == "nt" and "CODEX_WINDOWS_REGISTERED_CORE" in env and env.get("LOCALAPPDATA"):
-        standalone = (Path(env["LOCALAPPDATA"]) / "Programs/OpenAI/Codex/bin/codex.exe").resolve()
+    if "CODEX_WINDOWS_REGISTERED_CORE" in env:
+        binary = shutil.which(binary) or binary
         desktop_cli = env.get("CODEX_APP_RUNTIME_CLI_PATH")
-        # This standalone installation launches its own Windows sandbox.
-        # Other executables, including packaged Core, keep their runtime selection.
-        if Path(binary).resolve() == standalone and (not desktop_cli or Path(desktop_cli).resolve() != standalone):
+        if not desktop_cli or Path(binary).resolve() != Path(desktop_cli).resolve():
             env.pop("CODEX_WINDOWS_REGISTERED_CORE")
     context = ("Act as a read-only Orchestrator Flow explorer. Inspect the actual sources and cite file and line evidence."
                if kind == "explorer" else
