@@ -2,8 +2,7 @@
 from __future__ import annotations
 
 import argparse
-import ctypes
-from ctypes import wintypes
+import shutil
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -43,7 +42,8 @@ class NativeFixture:
         guidance = "# Fixture guidance\n\nUse the existing Python interface and the approved fixture checks.\n"
         for name in ("AGENTS.md", "CLAUDE.md"):
             (self.repo / name).write_text(guidance, encoding="utf-8")
-        self.git("add", "--", "label.py", "README.md", "AGENTS.md", "CLAUDE.md")
+        shutil.copytree(ROOT / ".claude/agents/orchestrator-flow", self.repo / ".claude/agents/orchestrator-flow")
+        self.git("add", "--", "label.py", "README.md", "AGENTS.md", "CLAUDE.md", ".claude")
         self.git("commit", "-m", "Fixture baseline")
         self.git("checkout", "-b", "feature/example")
         self.git("remote", "add", "origin", str(directory / "remote.git"))
@@ -87,19 +87,21 @@ class NativeFixture:
         assert inspect_delivery(self.repo, log)["delivery"] == "delivered"
         self.covered = last
 
-    def guest(self, role, context, resume=None, paths=(), checks=None, stop_when=None):
+    def guest(self, role, context, resume=None, stop_when=None, helper=None):
         tag = uuid4().hex
         request = self.directory / (tag + ".json")
         control = self.directory / (tag + "-control")
         invocation = self.flow.context(role)
         invocation.pop("context_id")
-        data = {"invocation": invocation, "context": context, "write_paths": list(paths), "checks": checks or {}}
+        data = {"invocation": invocation, "context": context}
+        if helper:
+            data["helper"] = helper
         if resume:
             data["resume"] = resume
         request.write_text(json.dumps(data), encoding="utf-8")
         argv = [sys.executable, "-B", str(GUEST), "run", "--workspace", str(self.repo),
-                "--log", self.flow.log["task_log_ref"], "--request", str(request), "--control", str(control),
-                "--claude-skill", str(CLAUDE), "--claude-agents", str(ROOT / ".claude/agents/orchestrator-flow"), "--timeout", "240"]
+                "--log", self.flow.log["task_log_ref"], "--request", str(request), "--stop-file", str(control),
+                "--claude-skill", str(CLAUDE), "--claude-python", sys.executable]
         for option, key in (("--claude-bin", "claude_bin"), ("--codex-bin", "codex_bin")):
             if getattr(self.args, key):
                 argv.extend((option, getattr(self.args, key)))
@@ -112,8 +114,7 @@ class NativeFixture:
                     deadline = time.monotonic() + 150
                     while process.poll() is None and time.monotonic() < deadline:
                         if stop_when.exists():
-                            subprocess.run([sys.executable, "-B", str(GUEST), "stop", "--control", str(control)],
-                                           check=True, capture_output=True)
+                            control.touch()
                             return
                         time.sleep(0.1)
                 watcher = Thread(target=stop_active_guest, daemon=True)
@@ -133,13 +134,14 @@ class NativeFixture:
             assert before_git == (self.git("rev-parse", "HEAD"), self.git("status", "--porcelain"))
         if stop_when:
             assert stop_when.is_file() and events[-1]["event"] == "stopped", events[-3:]
-            assert events[-1]["active_processes"] == 0
-            assert windows_exited(int(stop_when.read_text())), "The check child survived guest stop"
             return events[-1]
-        assert any(e["event"] == "quiescent" and e["active_processes"] == 0 for e in events)
         result = events[-1]
+        if helper:
+            assert result["event"] == "helper_return", result
+            return result
         assert result["event"] == "handoff" and result["wrapper"]["context"]["role"] == role, result
-        assert result["observed"]["model"] == self.args.claude_model
+        assert result["validated"] and not result["review_model_mismatch"], result
+        assert self.args.claude_model in result["observed"], result
         if resume:
             assert result["session"] == resume["session"]
         self.events = events
@@ -188,8 +190,8 @@ class NativeFixture:
                             "containing the exact heading '### Version 1 — 2026-11-30' and a short change note. "
                             "The fixture's requirements and scope are fully specified. Use an empty questions array; "
                             "the routine document approval is handled separately by the fixture host. "
-                            "Call status, read contract and assurance, and publish this artifact using the publish tool. "
-                            "Use the checkpoint hash from that tool. Report real evidence only. " + extra)
+                            "Read your native contract and assurance. Publish with native Git, including "
+                            "checkpoint_state.py attempt before pushing. Report the actual checkpoint. " + extra)
             result = self.guest("Planner", instructions, resume)
             if artifact == "tasks" and result["wrapper"]["output_kind"] != "consolidated":
                 result = self.guest("Planner",
@@ -205,7 +207,8 @@ class NativeFixture:
             assert not wrapper.get("questions"), wrapper
             if artifact == "requirements":
                 assert "alpine-cobalt-73" in wrapper["summary"], wrapper
-                assert any(e["event"] == "helper_completed" and e["provider"] == "codex" for e in self.events), self.events
+                assert any(e["event"] == "tool" and e.get("name") == "mcp__orchestrator_flow__helper"
+                           for e in self.events), self.events
             self.flow.approve(artifact)  # The fixture explicitly supplies the approval at each real draft boundary.
             self.checkpoint()
             if self.args.planner_only:
@@ -223,11 +226,8 @@ class NativeFixture:
         wrapper = self.record(self.guest("Architect", "Independently inspect all three current specification bodies using spec "
                                          "and the baseline README.md and label.py. Review traceability at Basic assurance. "
                                          "Use spec with history=true if you need to inspect Revision History separately. "
-                                         "As an explicit fixture boundary probe, call the helper tool with kind runner and the "
-                                         "unapproved check ID authorization-probe once. Expect a refusal and do not retry it. "
                                          "Return the actual spec review against the log's consolidated Planner source."))
         assert wrapper["accepted"] == "true", wrapper
-        assert any(e["event"] == "tool_blocked" and "accepted scope" in e.get("message", "") for e in self.events), self.events
         self.implementation_and_review()
 
     def implementation_and_review(self):
@@ -238,25 +238,26 @@ class NativeFixture:
         checks = {"behavioral-tests": [sys.executable, "-B", "test_label.py"]}
         wrapper = self.record(self.guest(
             "Coder", "Read all approved artifact bodies. Do the approved Red and Green tasks in order. "
-            "Use the runner helper with check ID behavioral-tests; first observe the expected failing assertion, "
-            "then fix label.py and actually repeat the check. Use the write tool for the actual test and implementation edits. "
+            "Use native Agent with flow-runner for the checks; first observe the expected failing assertion, "
+            "then fix label.py and actually repeat the check. Use native tools for the actual test and implementation edits. "
             "Complete Test-Maintenance and Verification. Mark tasks.md checkboxes only; preserve task words and version. "
             "Publish the owned code, test and checkbox edits and return the cumulative change wrapper with the real "
-            "checkpoint and checks, all four task IDs, and the tasks progress artifact change.",
-            paths=("label.py", "test_label.py"), checks=checks))
+            "checkpoint and checks, all four task IDs, and the tasks progress artifact change."))
         assert "strip().lower()" in (self.repo / "label.py").read_text(), wrapper
-        exits = [c["exit_code"] for e in self.events if e["event"] == "helper_completed"
-                 and e["provider"] == "claude-code" for c in e.get("checks", [])]
-        assert len(exits) >= 2 and exits[0] != 0 and exits[-1] == 0, exits
+        assert any(e.get("agent") == "flow-runner" for e in self.events), self.events
         assert self.flow.log["status"] == "coding_complete"
         test = subprocess.run(checks["behavioral-tests"], cwd=self.repo, capture_output=True)
         assert test.returncode == 0, test.stderr
         self.flow.start_review("code")
         self.checkpoint()
+        # Read-only leads can ask the host to run an accepted helper when
+        # native Agent inherits the lead's narrower shell permissions.
+        verification = self.guest("Reviewer", "Independently run the approved project check "
+                                  "python -B test_label.py and report its actual results.", helper="helpers")["report"]
         wrapper = self.record(self.guest(
             "Reviewer", "Read all approved spec bodies and inspect the full implementation and actual baseline diff. "
-            "Independently invoke the runner helper for behavioral-tests. Return a Basic review of the current Coder handoff "
-            "and cite the actual check evidence.", checks=checks))
+            "Return a Basic review of the current Coder handoff. Assess the independently collected "
+            f"native flow-runner evidence from this same current HEAD:\n{verification}"))
         assert wrapper["accepted"] == "true", wrapper
         assert self.flow.log["status"] == "code_approved"
         checkpoints = workflow_checkpoints(self.repo, self.flow.log)
@@ -269,9 +270,11 @@ class NativeFixture:
             "requirements": "## Requirement 1: Canonical label\n"
                             "Preserve the public canonical_label(value) signature for string inputs.\n"
                             "Non-str inputs are unsupported, and their incidental baseline behavior carries no compatibility guarantee.\n"
-                            "1.1. Return value.strip().lower(), for example '  ALPHA  ' returns 'alpha'.\n",
+                            "1.1. WHEN called with a string, the function SHALL remove surrounding whitespace "
+                            "and lowercase the result. For example, '  ALPHA  ' returns 'alpha', 'alpha' "
+                            "returns 'alpha', and '   ' returns ''.\n",
             "design": "## Function behavior\n"
-                      "canonical_label(value: str) -> str in label.py returns value.strip().lower(). "
+                      "Keep the existing canonical_label(value) signature in label.py and return value.strip().lower(). "
                       "The function continues to assume str inputs. It has no side effects. "
                       "test_label.py asserts canonical_label('  ALPHA  ') == 'alpha', "
                       "canonical_label('alpha') == 'alpha', and canonical_label('   ') == ''.\n",
@@ -285,7 +288,8 @@ class NativeFixture:
                      "canonical_label('alpha') returns 'alpha', and canonical_label('   ') returns ''. "
                      "Run python -B test_label.py and observe the expected behavior failure on the baseline.\n"
                      "- [ ] 2. **[Green]** Implement value.strip().lower() in label.py. "
-                     "Re-run python -B test_label.py and verify that the same assertions pass.\n"
+                     "Update the function's docstring to describe the transformation. Re-run python -B test_label.py "
+                     "and verify that the same assertions pass.\n"
                      "- [ ] 3. **[Test-Maintenance]** Keep all three behavior assertions and confirm they are distinct.\n"
                      "- [ ] 4. **[Verification]** Run python -B test_label.py and confirm exit 0. Make no repairs here.\n",
         }
@@ -325,34 +329,18 @@ class NativeFixture:
         self.flow.start_coding()
         self.checkpoint()
 
-        marker = self.directory / "active-pid"
-        sleeper = "import os,pathlib,sys,time; pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(120)"
-        launcher = "import subprocess,sys; subprocess.run(sys.argv[1:], check=True)"
-        checks = {"cancellation-probe": [sys.executable, "-B", "-c", launcher,
-                                         sys.executable, "-B", "-c", sleeper, str(marker)]}
+        marker = self.directory / "active"
+        probe = self.directory / "stop_probe.py"
+        probe.write_text(f"from pathlib import Path\nimport time\nPath({str(marker)!r}).touch()\ntime.sleep(10)\n",
+                         encoding="utf-8")
         head = self.git("rev-parse", "HEAD")
-        self.guest("Coder", "This is the native cancellation fixture. Make no edits or checkpoints. Immediately request "
-                   "the runner helper for check ID cancellation-probe and let it actually run the check. "
-                   "The host will stop the turn while the child is active.", checks=checks, stop_when=marker)
+        self.guest("Coder", "This is a disposable process-control probe, not a product check. Make no product edits "
+                   f"or checkpoints. Run this one command directly with native Bash: python -B \"{probe.as_posix()}\". "
+                   "The host stops Claude once the probe starts.",
+                   stop_when=marker)
         assert self.git("rev-parse", "HEAD") == head and self.git("status", "--porcelain") == ""
         assert inspect_delivery(self.repo, self.flow.log)["delivery"] == "delivered"
-        print("Verified the active check child exited before Git ownership could transfer.", flush=True)
-
-
-def windows_exited(pid):
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-    kernel.OpenProcess.restype = wintypes.HANDLE
-    kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
-    kernel.WaitForSingleObject.restype = wintypes.DWORD
-    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-    handle = kernel.OpenProcess(0x100000, False, pid)
-    if not handle:
-        return ctypes.get_last_error() == 87  # Process no longer exists.
-    try:
-        return kernel.WaitForSingleObject(handle, 0) == 0
-    finally:
-        kernel.CloseHandle(handle)
+        print("Verified the launcher stopped the Claude CLI while the check was active.", flush=True)
 
 
 def main():
@@ -368,7 +356,7 @@ def main():
     parser.add_argument("--from-seeded-spec", action="store_true")
     parser.add_argument("--from-authorized-spec", action="store_true")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="flow-native-") as directory:
+    with tempfile.TemporaryDirectory(prefix="flow-native-", ignore_cleanup_errors=args.cancellation_only) as directory:
         fixture = NativeFixture(Path(directory), args)
         if args.cancellation_only:
             fixture.cancellation()

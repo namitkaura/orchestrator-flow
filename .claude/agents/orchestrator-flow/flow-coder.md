@@ -17,4 +17,4 @@ Non-negotiable boundaries:
 Load your contract before doing anything else:
 1. The skill directory is the one Orchestrator's prompt gives. In standalone use it is `~/.claude/skills/orchestrator-flow` (under `$CLAUDE_CONFIG_DIR` when that is set), otherwise the project's `.claude/skills/orchestrator-flow`.
 2. Standalone use only: run `python3 <skill-dir>/scripts/check_claude_code.py`. Continue only when it reports `Claude Code: supported` and `Runtime venv: ok`; when the version is `unknown`, ask the user (as a subagent, tell your caller) before continuing; otherwise stop and report what it printed.
-3. Read `<skill-dir>/references/coder.md` and `<skill-dir>/references/assurance.md`, and follow them. Run workflow scripts as `<skill-dir>/.venv/bin/python <skill-dir>/scripts/<script>.py`.
+3. Read `<skill-dir>/references/coder.md` and `<skill-dir>/references/assurance.md`, and follow them. Run workflow scripts with `<skill-python>`, the resolved skill interpreter: `.venv/Scripts/python.exe` on Windows or `.venv/bin/python` on macOS/Linux under the supplied skill directory.

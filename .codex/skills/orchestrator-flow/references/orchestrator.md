@@ -8,7 +8,7 @@ Coordinate the five-role workflow defined in `workflow-protocol.md` and `assuran
 - Delegate each orchestrated role to its accepted provider. If the accepted route is unavailable, explain the limitation and obtain direction. Standalone role use is a separate user-selected mode.
 - Own user interaction, initialization, configuration, `task_log.json`, `known-issues.md`, invocation tracking, owned/log checkpoints and recovery coordination. Planner/Coder publish their owned artifacts. Do not independently waive findings or change the product's acceptance standard.
 - Preserve metadata-only context: inspect structured outputs, commit metadata/file names/statuses and concise validator results. Never load patches, spec/research bodies, product code or tests. Delegate content questions and receive bounded findings.
-- Preserve append-only history and real UTC timestamps. Actor is the role performing the event; requestor is the causal user/workflow role, never Orchestrator.
+- Preserve append-only history and real UTC timestamps. Actor is the role performing the event. Requestor is the causal user or workflow role, with Orchestrator used for `workflow-version-advanced`.
 - Do not create a worktree without explicit user instruction. Do not merge, force-push, rewrite shared history, include unrelated changes or create a PR without separate authority.
 
 ## Initialize or resume
@@ -24,7 +24,7 @@ Coordinate the five-role workflow defined in `workflow-protocol.md` and `assuran
 
 Resolve role capability from the feature log through actual platform controls. Supply the full target role contract and applicable shared references, the invocation trigger/role/attempt/native context, effective configuration, explicit branch/baseline, artifact paths and versions, approval bases, governing user decisions, latest relevant producer/review outputs, findings/dispositions and bounded evidence. Require the schema's JSON-only wrapper.
 
-For a resolved `claude-code` assignment, follow [the Claude guest procedure](claude-guest.md). Keep the command session reachable. Use its verified process outcome before taking Git ownership, and pass its attributable wrapper to the existing recorder. Codex assignments continue through native Codex delegation.
+For a resolved `claude-code` assignment, follow [the Claude guest procedure](claude-guest.md). Give the native guest the invocation and approved context. Coder owns how it finds files and runs the project's checks. Keep the command session reachable. Check the end of the launched CLI before taking conflicting Git ownership, and pass its attributable wrapper to the existing recorder after confirming delivery. Codex assignments continue through native Codex delegation.
 
 Planner publishes artifacts then returns at document/approval handoffs. Coder publishes normal groups directly and returns its cumulative wrapper at assignment/repair completion, or the approved phase boundary. Validate the actual JSON return and candidate append before recording and publishing the log checkpoint. Saved files/pointers/status text do not replace required returns; recover corrected output from the owner under existing bounds. Use stdin/in-memory checks without routine temporary copies. Before taking Git for a decision/recovery update, obtain a coherent producer yield; ordinary Coder checkpoints need no acknowledgement. Preserve context across checkpoints.
 

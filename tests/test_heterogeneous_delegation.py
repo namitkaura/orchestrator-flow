@@ -1,6 +1,5 @@
 """Shared version and provider semantics, plus guest attribution and stop guards."""
 from copy import deepcopy
-from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -9,17 +8,14 @@ import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
-from uuid import UUID
+from threading import Thread
 
 from flow_fixtures import Flow
 
 ROOT = Path(__file__).resolve().parents[1] / ".codex/skills/orchestrator-flow"
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "codex-hosted")]
-from guest_native import claude_turn
-from guest_process import Job, start_contained
-from guest_workspace import Workspace
-from guest import planner_paths
+from guest_native import claude_command, models_differ, native_turn
+from guest import handback, identity
 from validate_orchestrator_artifacts import prepare_handoff, prepare_version_advance
 from workflow_artifacts import ValidationError, validate_capability
 from workflow_protocol import replay, resume_action
@@ -95,20 +91,6 @@ class VersionAndProviderTests(unittest.TestCase):
         intermediate["provider"] = "claude-code"
         validate_capability(config)
 
-    def test_planner_can_revise_an_approved_artifact_without_bypassing_upstream_approval(self):
-        flow = Flow().finish_spec()
-        state = replay(flow.log)
-        state.earliest_artifact = "design"
-        revision = {"trigger_event_id": str(len(flow.log["history"]) + 1)}
-        self.assertIn(flow.log["design_ref"], planner_paths(state, revision))
-        with self.assertRaisesRegex(ValidationError, "pending earlier"):
-            planner_paths(state, revision, "tasks")
-        with self.assertRaisesRegex(ValidationError, "recorded revision scope"):
-            planner_paths(state, revision, "requirements")
-        del state.approvals["requirements"]
-        with self.assertRaisesRegex(ValidationError, "Approve upstream"):
-            planner_paths(state, revision)
-
     def test_shared_recorder_preserves_real_coder_coordination_payload(self):
         flow = Flow().finish_spec()
         flow.review("spec")
@@ -123,102 +105,57 @@ class VersionAndProviderTests(unittest.TestCase):
 
 
 class NativeBoundariesTests(unittest.TestCase):
-    SESSION = str(UUID(int=1))
-    TURN = UUID(int=2)
-
-    def result(self, **updates):
-        return {"type": "result", "subtype": "success", "is_error": False, "session_id": self.SESSION,
-                "user_message_uuids": [str(self.TURN)], **updates}
-
-    def turn(self, output, *message_events, handback=False):
-        tools = {"mcp__flow__handback"} if handback else set()
-        initial = {"type": "system", "subtype": "init", "session_id": self.SESSION,
-                   "model": "claude-haiku-5-5", "apiKeySource": "none", "permissionMode": "dontAsk",
-                   "tools": [*tools, "StructuredOutput"]}
-        encoding = lambda messages: BytesIO(("\n".join(map(json.dumps, messages)) + "\n").encode())
-
-        class Process:
-            stdin = BytesIO()
-            stdout = encoding([initial, *message_events, output])
-            stderr = BytesIO()
-
-            @staticmethod
-            def wait(timeout):
-                return 0
-
-        with patch("guest_native.uuid4", return_value=self.TURN), tempfile.TemporaryDirectory() as temp:
-            return claude_turn(Process(), "Test prompt", self.SESSION, {"model": initial["model"], "reasoning_effort": "medium"},
-                               tools, Path(temp) / "ready", lambda: False, lambda *_a, **_k: None, 10,
-                               expect_handback=handback)
-
-    def test_completed_status_or_wrong_turn_cannot_supply_a_handoff(self):
-        with self.assertRaisesRegex(ValidationError, "without a structured"):
-            self.turn(self.result(result="Done"))
-        wrong = {**self.result(structured_output={"report": "foreign result"}), "user_message_uuids": [str(UUID(int=3))]}
-        with self.assertRaisesRegex(ValidationError, "exact session and user turn"):
-            self.turn(wrong)
-        actual = {"report": "Café <keep exact value>"}
-        self.assertEqual(self.turn(self.result(structured_output=actual))[0], actual)
-
-    def test_lead_handback_selects_the_validated_tool_input_unchanged(self):
-        original = {"summary": "Unchanged café < value", "questions": []}
-        agent = {"type": "assistant", "session_id": self.SESSION, "message": {"content": [{
-            "type": "tool_use", "id": "tool-call", "name": "mcp__flow__handback", "input": {"wrapper": original},
-        }]}}
-        tool_reply = {"type": "user", "session_id": self.SESSION, "message": {"content": [{
-            "type": "tool_result", "tool_use_id": "tool-call", "content": [{"type": "text", "text": '{"valid":true}'}],
-        }]}}
-        result = self.result(structured_output={"summary": "Different output"})
-        with self.assertRaisesRegex(ValidationError, "without a structured"):
-            self.turn(result, agent, handback=True)
-        self.assertEqual(self.turn(result, agent, tool_reply, handback=True)[0], original)
-
-    def test_writing_is_confined_to_owned_paths_and_coder_task_progress(self):
+    def test_actual_handback_is_captured_even_when_validation_needs_correction(self):
+        flow = Flow()
+        previous = deepcopy(flow.log)
+        wrapper = flow.spec_output("requirements")
+        invocation = identity(wrapper["context"])
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            (root / ".docs/specs/example").mkdir(parents=True)
-            tasks = root / ".docs/specs/example/tasks.md"
-            tasks.write_text("- [ ] 1. Preserve approved task wording\n", encoding="utf-8")
-            flow = Flow()
-            path = root / flow.log["task_log_ref"]
-            path.write_text(json.dumps(flow.log), encoding="utf-8")
-            with patch.object(Workspace, "git", return_value="HEAD"):
-                ws = Workspace({"workspace": str(root), "invocation": {"role": "Coder"},
-                                "log_ref": flow.log["task_log_ref"], "write_paths": ["src/", flow.log["tasks_ref"]]})
-            with patch.object(ws, "assert_ownership"):
-                with self.assertRaisesRegex(ValidationError, "outside the approved"):
-                    ws.write("outside.py", "changed")
-                with self.assertRaisesRegex(ValidationError, "belongs to Orchestrator"):
-                    ws.write(flow.log["task_log_ref"].upper() if os.name == "nt" else flow.log["task_log_ref"], "{}")
-                with self.assertRaisesRegex(ValidationError, "task progress only"):
-                    ws.write(flow.log["tasks_ref"], "Rewrite approved behavior", "Preserve approved task wording")
-                ws.write(flow.log["tasks_ref"], "[x]", "[ ]")
-                self.assertIn("- [x]", tasks.read_text())
-                ws.role = "Reviewer"
-                with self.assertRaisesRegex(ValidationError, "read-only"):
-                    ws.write("src/product.py", "changed")
+            log, capture = root / "log.json", root / "capture.json"
+            log.write_text(json.dumps(previous), encoding="utf-8")
+            with self.assertRaisesRegex(ValidationError, "dispatched"):
+                handback(log, invocation, capture, {"context": {**invocation, "attempt": 2}})
+            self.assertFalse(capture.exists())
+            with self.assertRaisesRegex(ValidationError, "invalid_native_output"):
+                handback(log, invocation, capture, {"context": invocation})
+            self.assertFalse(json.loads(capture.read_text())["validated"])
+            handback(log, invocation, capture, wrapper)
+            self.assertEqual(json.loads(capture.read_text())["wrapper"], wrapper)
+            self.assertEqual(json.loads(log.read_text()), previous)
 
-    @unittest.skipUnless(os.name == "nt", "Windows Job Objects")
-    def test_windows_stop_verifies_full_process_tree_without_stopping_sibling(self):
-        sleeper = [sys.executable, "-c", "import time; time.sleep(30)"]
-        with subprocess.Popen(sleeper) as sibling, tempfile.TemporaryDirectory() as temp:
-            try:
-                with Job() as job:
-                    parent = "import subprocess,sys,time; p=subprocess.Popen(sys.argv[1:]); print(p.pid, flush=True); time.sleep(30)"
-                    guest = start_contained(job, [sys.executable, "-c", parent, *sleeper], temp, os.environ.copy())
-                    with guest.stdin, guest.stdout, guest.stderr:
-                        try:
-                            deadline = time.monotonic() + 5
-                            while job.active() < 3 and time.monotonic() < deadline:
-                                time.sleep(0.05)
-                            self.assertGreaterEqual(job.active(), 3)
-                        finally:
-                            job.stop()
-                        self.assertEqual(job.active(), 0)
-                        self.assertIsNone(sibling.poll())
-                    guest.wait(timeout=5)
-            finally:
-                sibling.terminate()
+    def test_role_modes_and_model_observations(self):
+        settings = {"model": "haiku", "reasoning_effort": "medium"}
+        diff = "git --no-pager diff --no-ext-diff --no-textconv baseline HEAD"
+        for role in ("coder", "runner", "reviewer", "explorer"):
+            argv = claude_command("claude", role, settings, "session", False, {}, None, diff if role == "reviewer" else None)
+            self.assertEqual(argv[argv.index("--permission-mode") + 1], "dontAsk")
+            allowed = argv[argv.index("--allowedTools") + 1].split(",")
+            self.assertEqual("Bash" in allowed, role in {"coder", "runner"})
+            self.assertEqual(f"Bash({diff})" in allowed, role == "reviewer")
+        self.assertFalse(models_differ("haiku", ["claude-haiku-5-5"]))
+        self.assertTrue(models_differ("claude-haiku-5-5", ["claude-sonnet-5-5"]))
+
+    def test_stop_waits_for_launched_process(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            marker, signal = root / "started", root / "stop"
+
+            def interrupt():
+                deadline = time.monotonic() + 5
+                while not marker.exists() and time.monotonic() < deadline:
+                    time.sleep(.02)
+                signal.touch()
+
+            watcher = Thread(target=interrupt)
+            watcher.start()
+            code, stopped, _ = native_turn(
+                [sys.executable, "-c", "import pathlib,sys,time; pathlib.Path(sys.argv[1]).touch(); time.sleep(30)", str(marker)],
+                os.environ.copy(), root, "", root, signal)
+            watcher.join()
+            self.assertTrue(marker.exists())
+            self.assertTrue(stopped)
+            self.assertNotEqual(code, 0)
 
 
 if __name__ == "__main__":

@@ -38,6 +38,8 @@ The completion/repair handoff is the actual complete JSON `change_wrapper`, incl
 
 When phases apply, read `implementation-phases.md`. For an approved nonfinal phase, return consolidated phase scope and every assigned task through `coding-phase-complete`, then resolve phase findings before advancement. The next phase uses a fresh Coder context; recovery/repair retains the existing one when available. The last Coder owns final integration, final Test-Maintenance and Verification, whole-feature consolidation against the original feature baseline, and all final-review repairs including earlier-phase code. Reference applicable prior phase outputs/reviews and evidence; do not concatenate stale reports. No intermediate review follows the last phase before the final review.
 
+If the pre-push checkpoint attempt refuses the trailers on your own unpushed commit, correct the trailers and amend that commit with the same scoped work. Validate it again before pushing. Use the existing recovery path for published history.
+
 ## Standalone use
 
 Direct user invocation remains supported. Obtain missing approved-spec/task context and follow the user's authorized scope, native question mechanism and selected assurance. Return evidence and limitations without manufacturing orchestration approvals. Preserve explicitly requested platform TaskSync behavior; it is not active for delegated workflow work.

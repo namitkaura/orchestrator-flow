@@ -14,6 +14,8 @@ Enable a **Claude Code-hosted Orchestrator** to delegate an accepted Planner, Ar
 
 The [accepted shared heterogeneous delegation contract](shared-heterogeneous-delegation-contract.md) defines common behavior. This proposal defines the **Claude host → Codex guest** native path. Its [companion Codex-hosted proposal](proposal-v2.2.0-codex-hosted-delegation.md) handles the reverse path and the small shared-runtime foundation. Both directions are delivered in **one coordinated v2.2.0 release**.
 
+Use the engineering direction settled in the first implementation. Retain native tools and user/project configuration, leave file and check discovery to the assigned agent, and use a small platform-neutral launcher without work deadlines. Keep one authentic validated handback and resolve ordinary diagnostics in the turn. Use the skill runtime interpreter for the platform. Preserve authoritative replay and the existing checkpoint validations.
+
 ### 1. Dispatch a real Codex role while preserving the Claude host
 
 The user chooses the top-level Claude model/effort through Claude Code. Keep `capability.platform` as `claude-code`; an assignment's optional provider selects Codex, while omission preserves the existing Claude `Agent`/`flow-*` route. Resolve the accepted Codex model and reasoning effort with native controls, including existing limitations, prospective overrides and intermediate-Reviewer constraints.
@@ -40,11 +42,11 @@ Apply the same optional provider assignment to `helpers` and `exploration_helper
 
 Guest Planner/Coder continue to publish artifacts through the ordinary scoped Git checkpoints. Before the Claude Orchestrator takes log/Git ownership, obtain a coherent yield and reconcile real delivery. Native Codex thread/process IDs are temporary execution handles, never the authoritative workflow log.
 
-### 4. Verify command termination before resumption or conflicting work
+### 4. Stop the launched process and recover from recorded state
 
-The PoC and subsequent retests demonstrated that `turn/interrupt` can return `interrupted` while child commands continue, sometimes to successful completion. **Never map interrupted directly to safely paused/stopped.** Before releasing ownership, taking conflicting Git actions or starting a replacement writer, confirm all relevant Codex commands, processes and helpers **have ceased executing**.
+The PoC and retests found that a turn can report interrupted while a child still runs. End the launched CLI or App Server with ordinary process controls and wait for its exit before a conflicting writer starts. Compare the working tree with the last delivered checkpoint. A rare surviving descendant that writes later remains an accepted risk.
 
-Select the least complicated reliable native cleanup. The PoC tested experimental background-terminal termination and stopping an App Server process in limited Windows trials. Experimental cleanup is optional and version-sensitive; an isolated App Server per delegation may simplify safe process termination, provided the affected children can be identified and verified without killing unrelated sessions. If cleanup is uncertain, preserve ownership and follow existing reconciliation/recovery, not a new lifecycle state machine.
+Use the existing recovery and Git evidence if work or delivery is uncertain. Captured output, validated output and a delivered checkpoint are three separate facts. Preserve the actual guest return on abnormal exit when available.
 
 Keep an existing Codex thread for coherent follow-up turns when supported. If it disappears, reconstruct the assignment from the **task log, actual Git checkpoints, approvals and accepted scope**, not remembered conversation text. Reconcile uncertain writes/pushes before retries. Do not silently change the provider or spend additional account/API resources because a guest failed.
 
@@ -58,18 +60,18 @@ Use existing tests and targeted **real native checks in disposable consumer work
 - Actual external read-only Architect/Reviewer, Planner specification checkpoints and approvals, and authorized Coder edits, coherent yields, cumulative handoffs and artifact deliveries.
 - A Codex lead invoking a **default-to-Claude helper** and explicitly selected helpers, within accepted helper/model/permission boundaries.
 - Correct output attribution including false-success/missing returns, progress and turn continuation, queued versus optional steering, approval refusals, warning forwarding and genuine user escalation.
-- Interrupted Codex command still running: no writer or Git transfer before verified stop; honest recovery from uncertainty or lost session.
+- Interrupted Codex command still running: wait for the launched process to end before conflicting writer work; honest recovery from uncertainty or lost session.
 - Coordinated version advancement, shared runtime parity, historical log replay and coherent-boundary host continuation without taking over an active agent on the other host.
 
 Do not run `/orchestrator-flow` in this maintenance repository or use consumer features as unapproved tests. Avoid a generalized provider bus, duplicate provider state/provenance, mandatory duplicate review, automatic account switching, new Orchestrator-owned helper configuration or platform-wide hardening for hypothetical deployments.
 
 ## Questions
 
-The intended scope is settled by the shared contract: **all four primary roles and existing helper categories in this direction, within v2.2.0**. App Server protocol details, approved permission handling and verified process cleanup are implementation/design choices, not new product-scope decisions. Surface only a concrete safety, compatibility or authority blocker rather than mandating speculative infrastructure.
+The intended scope is settled by the shared contract: **all four primary roles and existing helper categories in this direction, within v2.2.0**. App Server protocol details, approved permission handling and best-effort process stop are implementation/design choices, not new product-scope decisions. Surface only a concrete safety, compatibility or authority blocker rather than mandating speculative infrastructure.
 
 ## References
 
-- [Accepted shared contract](shared-heterogeneous-delegation-contract.md) — shared provider semantics, authority, version updates and safe-stop guarantee.
+- [Accepted shared contract](shared-heterogeneous-delegation-contract.md) — shared provider semantics, authority, version updates and best-effort stop.
 - [Bidirectional PoC findings and Codex CLI retest](poc-multi-provider-delegation/poc-multi-provider-delegation-findings.md) — native App Server events, helper nesting, approvals and interrupt evidence.
 - [Companion Codex-hosted proposal](proposal-v2.2.0-codex-hosted-delegation.md) — opposite direction and shared-runtime coordination.
 - [Claude skill](../../.claude/skills/orchestrator-flow/SKILL.md), [Orchestrator](../../.claude/skills/orchestrator-flow/references/orchestrator.md) and [protocol](../../.claude/skills/orchestrator-flow/references/workflow-protocol.md) — host Agent/return/permission rules.

@@ -58,7 +58,7 @@ class CheckpointTests(unittest.TestCase):
         self.git("remote", "set-url", "origin", str(self.remote))
         return failure
 
-    def test_workflow_version_advancement_gets_its_own_delivered_log_checkpoint(self):
+    def test_workflow_version_advancement_can_share_a_delivered_log_checkpoint(self):
         from validate_orchestrator_artifacts import advance_version
         from workflow_artifacts import workflow_version
 
@@ -76,10 +76,16 @@ class CheckpointTests(unittest.TestCase):
         self.assertEqual(self.flow.log["history"][:-1], original["history"])
         self.assertEqual(self.flow.log["workflow_version"], workflow_version())
         self.assertEqual(inspect_delivery(self.repo, self.flow.log)["delivery"], "uncommitted")
+        self.flow.override("/capability/roles/planner", {"provider": "claude-code", "model": "haiku",
+                                                         "reasoning_effort": "medium"})
         self.checkpoint(first=2)
-        self.assertEqual(record_push_attempt(self.repo, self.flow.log)["event_ids"], ["2"])
+        self.assertEqual(record_push_attempt(self.repo, self.flow.log)["event_ids"], ["2", "3"])
         self.git("push", "origin", "HEAD:refs/heads/feature/example")
         self.assertEqual(inspect_delivery(self.repo, self.flow.log)["delivery"], "delivered")
+        counterfeit = deepcopy(self.flow.log)
+        counterfeit["history"][-2]["details"]["from_version"] = "2.1.2"
+        with self.assertRaisesRegex(ValidationError, "Committed workflow version disagrees"):
+            inspect_delivery(self.repo, counterfeit)
         self.assertFalse(advance_version(path, self.repo))
 
     def artifact_checkpoint(self, path="requirements.md", body="draft", role="Planner"):

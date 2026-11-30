@@ -24,15 +24,15 @@ All **four lead roles** are in scope for v2.2.0. Architect and Reviewer remain r
 
 ### 2. Use the proven Claude CLI interface with authentic, compact returns
 
-Build only the narrow Codex-native call path needed for the local signed-in Claude CLI. The PoC exercised `claude -p`, structured/streamed JSON and schema-constrained replies, session IDs and `--resume`. Confirm supported CLI switches and permitted sign-in in the implementation environment without treating a PoC binary version as a permanent pin. Never copy credentials or silently switch to a paid API, alternate account or unaccepted model.
+Use the local signed-in Claude CLI as a thin, platform-neutral launcher. Run the actual flow-* agent with native tools, project settings and accepted inference controls. Use CLI streaming for progress and a small handback channel for authentic role JSON and in-turn diagnostics. Find installed CLIs through PATH or an explicit binary path. Work has no launcher deadline.
 
-Associate the real Claude session and turn with the existing logical role invocation; retain native handles only as execution/recovery context. Capture the **actual guest role wrapper** and hand it unchanged to existing `record-handoff` and workspace checks. Provider `completed`, process exit, an invented JSON reconstruction, or a status message is not a handoff. Preserve existing Planner incremental outputs, Coder coordination and cumulative completion, review findings, scope, approval and published-checkpoint validation. No universal proof-of-work audit or parallel return registry is needed.
+Attribute the native handback to the launched role, trigger and attempt. Preserve its JSON when validation needs correction, the CLI exits abnormally, or checkpoint delivery is uncertain. Treat capture, validation and delivery separately and record through the existing recorder once applicable. Preserve native session continuation by feature and logical role. For an unapproved model substitution on independent review, keep the result as evidence and use the accepted model or obtain the user decision before advancing.
 
 Keep the Codex host available for user interaction and stop requests. Forward concise attributable progress, questions, outcomes, approval requests and warnings rather than the full guest event stream. Support continuation/follow-up at coherent boundaries, including Planner approvals and Coder repairs, where guest settings and session permit. Use optional steering where supported; the PoC found a Claude status request could queue until the next turn, so instantaneous same-turn answers must not be a requirement. Consequential user directions use existing task-log events, not a new progress ledger.
 
 ### 3. Preserve authority, writer ownership and helper delegation
 
-Enforce the guest's actual native permissions rather than trusting prompt wording: read-only Architect/Reviewer, scoped Planner specification edits, and separately authorized Coder work. Choose permission/approval routing explicitly; the guest's own auto-approval or inherited settings cannot turn a host-authored prompt into user authorization. Elevate consequential decisions through the Orchestrator while letting routine authorized work proceed. Surface real permission denials and safety warnings.
+Use native permissions and the existing role authority model. Use noninteractive dontAsk with explicit native permissions, and bound read-only roles to native reads and legitimate review operations. An allow rule only enables a tool; changes outside the scope still need actual user authority. Keep approval gates and producer ownership. Coder discovers its implementation files and verification commands inside its approved tasks. Planner works under the existing specification approval sequence.
 
 Apply the shared optional provider selection to `helpers` and optional `exploration_helpers`. A Claude lead must be able to launch a permitted helper with **the helper assignment's resolved provider, model and effort**. Under a Codex host, a helper with no explicit provider defaults to **Codex even when the lead is Claude**. The PoC proved one nested cross-provider route, not this exact lead/helper combination; exercise it for real. Retain Orchestrator-coordinated helper work only as the existing fallback when direct invocation cannot honor the assignment, not as a mandatory hop. Do not implement future Orchestrator-owned helper category #4 or per-lead helper profiles.
 
@@ -40,7 +40,7 @@ An external Planner/Coder still owns its scoped artifact publication and ordinar
 
 ### 4. Stop and recover actual guest work safely
 
-A Claude turn reporting interrupted or exited does **not** by itself prove that every child command/helper has stopped. Before declaring the guest stopped, replacing a writer, or releasing Git ownership, **verify that all relevant guest processes, commands and helpers have ceased executing**. The PoC demonstrated a forceful process-tree cleanup and session resumption, but not complete graceful cleanup of active tool children. Select a small supported native stop/cleanup method, verify its real effect and treat uncertainty as potentially running work. Do not kill unrelated sessions.
+Stop the launched CLI with ordinary terminate/kill controls and wait for its exit before conflicting writer work. Inspect the working tree against the last delivered checkpoint. A rare descendant can survive the stop and write later.
 
 On loss of a Claude session, recover from the existing authoritative task log, approved artifacts, actual checkpoint delivery and original assignment context. Reconcile unrecorded output or prior uncertain pushes before repeating any write-owning operation. Provider/model/usage/permission failures use existing blocker and bounded recovery rules, with no silent fallback.
 
@@ -54,7 +54,7 @@ Use existing unit/parity tests and targeted **real native integration checks in 
 - Actual external Planner drafts/approvals, independent read-only Architect and Reviewer, and authorized Coder implementation, coherent yield, cumulative return and artifact checkpoint delivery.
 - Claude lead with default-to-Codex and explicitly selected helpers; actual nested helper scope and fallback behavior.
 - Real wrapper attribution, questions/progress, approval refusal and warning handling, guest session continuation, partial and false-success results.
-- Interrupted guest with an active child: verified termination before another writer or Git action; safe reconciliation of uncertain work.
+- Interrupted guest with an active child: CLI exit before another writer or conflicting Git action; safe reconciliation of uncertain work.
 - Shared configuration/replay/version event, old-reader refusal, historical logs, common runtime parity and coherent-boundary host continuation.
 
 Do not run `/orchestrator-flow` in this maintenance repository or use live consumer work as an unauthorized test. No new wrapper dialect, durable provider ledger, broad transport framework, blanket duplicate reviews, quota monitor or silent paid-API route.

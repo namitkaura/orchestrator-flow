@@ -1,5 +1,7 @@
 # Recovery and exceptional evidence assessment
 
+If the working task log is damaged, preserve available uncommitted evidence and restore the last valid log checkpoint. Reconstruct later entries only from actual known decisions and evidence. Use ordinary checkpoint inspection to establish delivery before recording an authentic producer handback.
+
 Read when work is interrupted, delivery fails, a role fails, or evidence applicability cannot be established. Normal execution and ownership remain in `workflow-protocol.md`.
 
 On failed push, preserve the commit, record failure immediately, report it, globally pause workflow work, and obtain direction. An interrupted attempt with no recorded result also pauses work until Git establishes delivery or the user gives direction. `inspect` returns an `uncertain_attempt` suitable for recording with that decision when delivery cannot be established; it does not fabricate a failure or grant a retry. On an authorized retry:
