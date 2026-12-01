@@ -129,6 +129,55 @@ A focused native test, run after the review of `28be24b`, determined how a backg
 
 The documented route is therefore: start the launcher with Bash `run_in_background: true`, end the turn while waiting as for an Agent helper, then read the final `helper_return` line. A long-timeout foreground call remains a fallback for short requests only. The same review added an instruction to read-only guests: an access-denied error from their own sandbox is an environment limit, rerun through the runner helper, and not a finding.
 
+## Stopping a Claude lead while its Codex helper runs
+
+This native check followed the review of `6ddfb8c`. It used a fresh disposable consumer with inherited permissions and the same fixture as the wait test.
+
+- **Setup.** A background `flow-architect` on Sonnet started one Codex runner with Bash `run_in_background: true`. The check was `python -B ../marker_check.py`, which sleeps 120 s and then writes `stop-marker.txt` inside the workspace.
+- **Process tree before the stop.** When the check was running, the tree was:
+  - Bash wrappers, then the `codex_guest.py` launcher (the venv `python.exe` and its interpreter child);
+  - then `codex app-server --listen stdio://`, then `pwsh`, then the check's `python.exe`.
+- **Stop.** The session stopped the lead with TaskStop, as the Orchestrator would.
+- **Results.**
+  - All eight processes in that tree were gone within 1 s: Bash wrappers, launcher, App Server, `pwsh` and the check.
+  - A command-line search after the check's 120 s deadline found no `codex_guest.py`, `app-server` or `marker_check` process from the lead. The only Codex process left was an unrelated editor extension.
+  - The marker never appeared. The working tree was clean, and HEAD equaled the delivered feature branch.
+  - The launcher's output ended after four progress and command events with no outcome line. Stopping the lead ends the launcher before it can report `stopped`.
+- **Would the documented check catch a survivor?** Yes. The procedure added to `workflow-recovery.md` and `codex-guest.md` asks for a native process search for `codex_guest.py` and `codex app-server` and a comparison with the last delivered checkpoint. The search above is that check: it listed the launcher and App Server by command line while they ran, and found none after the stop.
+- **Limits.** One run on Windows did not show processes surviving. It cannot rule out a survivor on another platform or under another termination path, so the procedure still prefers stopping the helper through its stop path first.
+
+## Headless Orchestrator with Planner and Coder leads using Codex helpers
+
+This was a real headless `claude -p` `/orchestrator-flow` session, driven through `tests/native_claude_orchestrator.py`.
+
+- **Driver role.** The test driver answered every question and approval in the user's place: setup acceptance, three document approvals and coding authorization.
+- **Consumer.** A disposable consumer with inherited permissions, running feature `v0.1.0-unique-lines` from proposal `01-unique-lines.md` at Basic assurance. As harness setup before the session, the consumer's `AGENTS.md` gained a final verification command, `python3 tools/soak_check.py`. It waits 150 s, then runs the unit tests and exits with their status.
+- **Assignments.** All leads were native Claude agents on Sonnet at medium effort. `helpers` was Codex GPT-6 Luna at medium effort, and `exploration_helpers` was Codex GPT-6 Luna at low effort. The Orchestrator presented the setup and recorded it as given.
+
+Results:
+- **Planner and explorer.**
+  - The Planner drafted requirements without any helper. For the design, the driver, as the user, asked that line-level source facts come from the exploration helper.
+  - The Planner then started one Codex explorer launch in the background and ended its turn. It resumed on the completion notice 13 s later and read the `helper_return` line.
+  - The explorer reported GPT-6 Luna at low effort, sandbox `readOnly`, no settings mismatch and no declined requests. Its one command read `AGENTS.md` and `line_list.py`, and it cited `line_list.py` lines 12–13 and 20–30. The Planner checked these against the source.
+- **Coder and runner.**
+  - The Coder started six Codex runner launches, each with Bash `run_in_background: true`. After each one it ended its turn and resumed on that launch's completion notice.
+  - Headless mode delivered each interim turn end to the Orchestrator as a notification with the lead's text, for example "Waiting for the Red test run from the Codex runner helper. This is not my report." The Orchestrator recorded none of these, and each lead returned only after its last launch had completed.
+  - The final verification launch ran from 06:24:54 to its notice at 06:27:45 UTC (171 s). It ran the unit tests and `soak_check.py`, both reporting exit 0.
+  - Reported exit codes matched the TDD sequence exactly: Red runs exited 1 with the expected `AttributeError` and assertion failures, and Green runs exited 0.
+  - Every runner reported GPT-6 Luna at medium effort, sandbox `workspaceWrite`, no mismatch and no declined requests.
+- **Checkpoints.**
+  - The Coder published four artifact checkpoints. Each had `Orchestrator-Feature`, `Orchestrator-Checkpoint: artifacts`, `Orchestrator-Role: Coder` and `Orchestrator-Invocation: 11/Coder/1` trailers.
+  - The Orchestrator recorded `coding-complete` (event 12) and delivered the log.
+  - The Orchestrator then started the code review automatically. A Reviewer with one Codex runner launch (74 s) accepted the work, and the log reached `code_approved` at event 14.
+  - The final log is valid, the last checkpoint is delivered, and the tree is clean. The driver did not accept the feature.
+
+Product findings in this run:
+- **Python 3.13 temporary directories in the Codex runner sandbox.** The first Red run used `python` (3.13). Six of the project's `TemporaryDirectory` tests raised `PermissionError`/`WinError 5`, and the runner reported them as environment errors, separately from the expected behavioral failures. The Coder reran with the project's documented `python3` (3.10), which ran cleanly. This is the known Python 3.13 private-ACL issue, now in a consumer's own tests: a runner may need the project's other interpreter, or a Claude runner.
+- **Runner self-loading the workflow skill.** The Reviewer's runner first tried to read `.agents/skills/orchestrator-flow/SKILL.md`, then read the user's installed Codex skill, before running its checks. The helper prompt names Orchestrator Flow, which can lead Codex to load that skill. These reads were harmless but unneeded.
+- **Recorder refusals.** Before coding started, the Orchestrator sent a duplicate of event 9 and then a `coding-started` entry without the latest spec handoff. The recorder refused both (`already_recorded`, `invalid_entry`) without writing, and the Orchestrator corrected the entry.
+
+Driver and harness notes for this run: none new. The `say` driver needed no changes.
+
 ## Findings fixed during validation
 
 Native runs found these product issues, which were fixed and retested.
@@ -160,4 +209,4 @@ These were problems in the test drivers, not in the integration.
 - **Inherited user MCP servers.** Guests inherit the user's own Codex MCP servers. One run called a user-configured server, which failed harmlessly.
 - **Unconfirmed values.** Codex reported effort for every thread. Claude helpers do not report effort, and the Orchestrator's own summaries did not show helper models. The launcher's helper results include the served Claude model.
 - **Writer guest access.** Writer guests run with full access by decision. Their limits are the role contract, approvals and authorization, not a sandbox. A surviving descendant process after a stop remains a residual risk.
-- **Not natively tested.** macOS; a Claude Planner or Coder lead using a Codex helper (the Architect test above exercised the same launcher path); a native mid-turn model reroute (covered by unit tests); and a Codex guest on a second host taking over an active agent, which the design does not support.
+- **Not natively tested.** macOS; process survival after stopping a lead on any platform other than Windows; a native mid-turn model reroute (covered by unit tests); and a Codex guest on a second host taking over an active agent, which the design does not support.
