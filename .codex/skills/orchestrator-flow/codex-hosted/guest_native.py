@@ -283,9 +283,9 @@ def codex_helper(explicit, kind, settings, prompt, workspace, cancelled=lambda: 
         desktop_cli = env.get("CODEX_APP_RUNTIME_CLI_PATH")
         if not desktop_cli or Path(binary).resolve() != Path(desktop_cli).resolve():
             env.pop("CODEX_WINDOWS_REGISTERED_CORE")
-    context = ("Act as a read-only Orchestrator Flow explorer. Inspect the actual sources and cite file and line evidence."
+    context = ("Act as a read-only explorer for a lead agent. Inspect the actual sources and cite file and line evidence."
                if kind == "explorer" else
-               "Act as an Orchestrator Flow runner. Run the lead's exact checks. Report actual exit statuses and results.")
+               "Act as a check runner for a lead agent. Run the lead's exact checks. Report actual exit statuses and results.")
     context += (" Do not intentionally edit project files or publish. Use native tools and report any limitations. "
                 "Keep the final report concise.")
     refusals = Refusals()

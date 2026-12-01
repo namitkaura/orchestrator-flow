@@ -12,7 +12,7 @@ import time
 import unittest
 from threading import Event, Thread
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from flow_fixtures import Flow
 
@@ -194,6 +194,25 @@ class NativeBoundariesTests(unittest.TestCase):
         self.assertEqual([command["exit_code"] for command in result["commands"]], [0, 7])
         self.assertEqual(result["refusal_count"], 2)
         self.assertNotIn("raw-stream-only", json.dumps(result))
+
+    def test_codex_helper_turn_text_keeps_helper_rules_without_naming_the_workflow(self):
+        # Codex matches skills by description, so naming the workflow would pull in the Orchestrator's skill.
+        thread = {"model": "gpt-6-luna", "reasoningEffort": "low", "sandbox": {"type": "readOnly"}}
+        rules = {"explorer": ("read-only", "cite file and line evidence"),
+                 "runner": ("Run the lead's exact checks", "actual exit statuses")}
+        for kind, expected in rules.items():
+            with self.subTest(kind=kind):
+                server = Mock()
+                with patch("guest_native.native_cli", return_value=("codex", {})), patch(
+                        "guest_native.AppServer", return_value=nullcontext(server)), patch(
+                        "guest_native.helper_thread", return_value=thread), patch(
+                        "guest_native.helper_settings", return_value=(False, [])), patch(
+                        "guest_native.helper_turn", return_value={"notices": []}) as turn:
+                    codex_helper("codex", kind, {}, "The lead's request.", Path.cwd())
+                text = turn.call_args.args[2]
+                self.assertNotIn("Orchestrator Flow", text)
+                for rule in (*expected, "Do not intentionally edit project files or publish", "The lead's request."):
+                    self.assertIn(rule, text)
 
     def test_material_helper_settings_mismatch_reports_observed_values_without_running_a_turn(self):
         workspace = Path.cwd()

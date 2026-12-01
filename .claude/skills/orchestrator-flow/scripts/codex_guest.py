@@ -258,9 +258,9 @@ def codex_helper(explicit, kind, settings, request, workspace, cancelled=lambda:
     binary, env = native_cli("codex", explicit)
     requests = Requests(notify)
     sandbox = "read-only" if kind == "explorer" else "workspace-write"
-    context = ("Act as a read-only Orchestrator Flow explorer. Inspect the actual sources and cite file and line evidence."
+    context = ("Act as a read-only explorer for a lead agent. Inspect the actual sources and cite file and line evidence."
                if kind == "explorer" else
-               "Act as an Orchestrator Flow runner. Run the lead's exact checks. Report actual exit statuses and results.")
+               "Act as a check runner for a lead agent. Run the lead's exact checks. Report actual exit statuses and results.")
     context += (" Do not intentionally edit project files or publish. Use native tools and report any limitations. "
                 "Keep the final report concise.\n\n")
     with AppServer(binary, workspace, env, cancelled, requests) as server:

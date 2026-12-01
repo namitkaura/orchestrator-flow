@@ -307,6 +307,24 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(outcome["commands"][0]["exit_code"], 7)
         self.assertEqual(outcome["report"], "The check failed with exit 7.")
 
+    def test_codex_helper_turn_text_keeps_helper_rules_without_naming_the_workflow(self):
+        # Codex matches skills by description, so naming the workflow would pull in the Orchestrator's skill.
+        rules = {"exploration_helpers": ("read-only", "cite file and line evidence"),
+                 "helpers": ("Run the lead's exact checks", "actual exit statuses")}
+        for category, expected in rules.items():
+            with self.subTest(category=category):
+                codex = {"provider": "codex", "model": "gpt-6-luna", "reasoning_effort": "low"}
+                flow = Flow(platform="claude-code", exploration_helpers=codex.copy())
+                flow.log["workflow_version"] = "2.2.0"
+                flow.override("/capability/roles/helpers", codex.copy())
+                launch = Launch(self, flow.log, {"helper": category, "context": "The lead's request."})
+                code, _ = launch(final("Done."))
+                self.assertEqual(code, 0)
+                text = json.dumps(launch.sent("turn/start")[0]["params"])
+                self.assertNotIn("Orchestrator Flow", text)
+                for rule in (*expected, "Do not intentionally edit project files or publish", "The lead's request."):
+                    self.assertIn(rule, text)
+
     def test_guest_helper_tool_routes_each_kind_to_its_current_accepted_provider(self):
         flow = Flow(platform="claude-code", exploration_helpers={"model": "haiku", "reasoning_effort": "medium"})
         flow.log["workflow_version"] = "2.2.0"
