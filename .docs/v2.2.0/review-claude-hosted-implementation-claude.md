@@ -89,3 +89,11 @@ The delegation and parity tests pass in this review, and `git diff --check` is c
 ### Still unverified
 
 macOS, process survival after a stop outside this Windows run, and a real mid-turn model switch. The reducer reconsideration bug remains deferred.
+
+## Follow-up review (`aa4bf90`)
+
+**Status: resolved.** Both launchers now start a Codex helper with "Act as a read-only explorer for a lead agent" or "Act as a check runner for a lead agent". The rules are unchanged and the workflow is no longer named. A unit test in each direction checks the turn text. In the native recheck, neither helper read a `SKILL.md`. The delegation and parity tests pass in this review, and `git diff --check` is clean.
+
+### New observation: Windows exit codes from Codex runners (nonblocking)
+
+Codex runs Windows commands with `pwsh -Command`. PowerShell then reports 1 for any failing native command, unless the command ends with `exit $LASTEXITCODE`. Pass and fail are always told apart correctly, but the specific nonzero code is lost. This matters when the code carries meaning. For example, pytest's exit 5 ("no tests collected") would be reported as 1, and a Red step could take it for the expected test failure. The runner prompt already asks for actual exit statuses, so the runner should keep them intact. Recommended: add one sentence to both launchers' Codex runner prompt telling the runner to keep each check's exit code intact when its shell would mask it (with `; exit $LASTEXITCODE` under PowerShell as the example), plus a unit test. Codex leads that run their own checks on Windows behave the same way. That case is not specific to delegation and is outside this release's scope.
