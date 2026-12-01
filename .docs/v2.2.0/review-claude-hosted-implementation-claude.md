@@ -105,3 +105,18 @@ Codex runs Windows commands with `pwsh -Command`. PowerShell then reports 1 for 
 Nit, no action: the suffix covers native commands such as Python, test runners and builds, which are what runners execute. If a check's last command were a PowerShell cmdlet, `$LASTEXITCODE` could be stale. The runner's own report and its command event still show the failure.
 
 Nothing new is open in the Claude-hosted direction. The remaining items are unchanged: macOS, process survival after a stop outside the one Windows run, a real mid-turn model switch, the deferred reducer bug, and Codex leads' own Windows exit codes outside delegation.
+
+## Follow-up review (`5339a26`, `c9686ef`)
+
+**Status: resolved.** The user chose to fix the PowerShell exit-code gap in v2.2.0 rather than defer it.
+
+- **Runner prompts.** Both launchers now give this ending: `; if ($?) { exit 0 } elseif ($LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 }`. A success exits 0. A failing native command keeps its own code. A failing cmdlet exits 1. Each Codex command runs in a fresh `pwsh`, so no earlier command's code can carry over.
+- **Correction to the previous follow-up's nit.** I said the old `; exit $LASTEXITCODE` ending could leave a stale code after a failing cmdlet. In fact `$LASTEXITCODE` is unset in a fresh `pwsh`, so the old ending turned a failing cmdlet into **exit 0**, a false pass. This review reproduced it directly: `Get-Item does-not-exist; exit $LASTEXITCODE` exits 0, and the new ending exits 1. It also confirmed that a native `SystemExit(5)` exits 5 under the new ending. The fix was therefore worth making.
+- **Codex skill.** `SKILL.md` now says that roles and helpers running checks report each check's actual exit code and keep it when their shell would mask it, with the same PowerShell ending. This covers Codex-native leads and helpers, and Codex guest leads, which load the same skill. It is one sentence, with no platform detection, and no shared runtime file changed.
+- **Claude side.** Claude Code's PowerShell and Bash tools both reported exit 3 for `raise SystemExit(3)`, so the Claude contracts correctly stay unchanged.
+- **Native recheck.** A Codex runner through `codex_guest.py` reported 3, 1 and 0 for a native exit 3, a failing `Get-Item` and a success. Its command events and its report agreed.
+- **Roadmap.** Item #13 was added in `5339a26` and then removed in `c9686ef`, because the gap is now fixed. #12, the reducer bug, stays deferred. Both counts now say "twelve".
+
+The delegation and parity tests pass in this review, and `git diff --check` is clean. The implementing session reports 224 of 224 for the full suite. The checkout is clean, and no stray launcher output was committed.
+
+Nothing new is open. What remains untested is unchanged: macOS, process survival after a stop outside the one Windows run, and a real mid-turn model switch. The reducer bug stays deferred under roadmap #12.
