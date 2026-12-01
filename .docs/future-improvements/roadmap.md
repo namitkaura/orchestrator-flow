@@ -19,6 +19,8 @@
 | **9** | Coder-discovered specification defects and correction flow | **Agreed gate behavior**; implementation/placement open |
 | **10** | Assurance fidelity, independent defect discovery and readiness confidence | **Agreed review direction**; contract/test design and release placement open |
 | **11** | Heterogeneous multi-provider role delegation | **Urgent candidate; investigate first**, before setting a revised release sequence |
+| **12** | Shared reducer: reconsideration treated as a catch-up | **Deferred past v2.2.0**; pre-existing bug, replay-compatibility decision open |
+| **13** | Codex exit codes on Windows outside delegation | **Deferred**; delegated Codex runners fixed in v2.2.0, leads and Codex-native helpers open |
 
 **Important boundaries:** #3's exact user-authorized Git commit acknowledgment **shipped v2.1.3**; #2's corresponding truthful native Planner/Coder/Reviewer re-entry **did not**. The agreed post-coding specification-correction gates in #9 differ by mode: **Guided** asks before Planner re-entry and reinstates affected user gates, **Delegated** automatically routes through Planner/Architect but requires **renewed user coding authorization**, **Proactive** also resumes Coder when within delegated scope. The latest agreed #10 distinguishes **thorough risk-based Standard first reviews and impacted follow-ups** from Maximum's comprehensive review on each required pass. These are planned behaviors, not changes already installed.
 
@@ -313,6 +315,18 @@ The user asked whether **approval gates should be a separate setting** from prob
 **Candidate staging (not settled):** First investigate and demonstrate a **bounded read-only cross-provider Architect or Reviewer** with authentic structured output, independent local repository access, enforced write restrictions, and an interrupted/resumed return. Test **Codex→Claude and Claude→Codex**, while deciding whether one direction can be useful sooner. Evaluate Antigravity's official CLI/ACP applicability without workarounds; investigate Grok Build after verifying local access, product usage and outcomes. Extend to **write-owning Planner/Coder** roles only when checkpoint ownership and concurrent editing can be proven safe; add optional cross-provider scientific investigators and helper routing as useful. The first valuable slice might be v2.2.0, with further roles/providers/usage optimization in v2.3.0/v2.4.0+, or v3.0.0 for a real breaking contract. **No sequence is approved yet.** Avoid needless universal abstractions and mandatory cross-model review of routine work.
 
 **Feasibility/acceptance questions for planning:** What invocations are both permitted and charged against the intended existing account entitlement? What are the minimum roles, directions and provider pair that deliver useful benefit? How are authentic provider/model/effort, permissions, native wrappers, approvals and session identities established and resumed safely? Which existing improvements **#2, #4, #7, #9 and #10** are prerequisites versus complementary? Focused native acceptance should demonstrate correct role assignment, real read-only/conditional write boundaries, no false user approvals, Git serialization, cancellation, failed/resumed external sessions, successful single-provider fallback and intact whole-workflow Codex/Claude continuation. Measure useful work and context/usage cost instead of assuming JSON alone saves tokens.
+
+### 12. Shared reducer: reconsideration treated as a catch-up
+
+**Status:** Pre-existing bug, also on `main`. **Deferred by the user past v2.2.0.** Details: [Deferred: reconsideration status bug](../v2.2.0/review-claude-hosted-implementation-claude.md#deferred-reconsideration-status-bug-pre-existing).
+
+In `workflow_protocol.py`'s review-start branch, a review counts as a catch-up whenever its phase has an assurance gap and the previous status isn't the normal one, ignoring reconsideration. An accepted follow-up review after a reconsideration therefore restores `code_changes_requested`. Fixing it changes how existing logs replay, so it needs a **replay-compatibility decision** before any change to the shared reducer.
+
+### 13. Codex exit codes on Windows outside delegation
+
+**Status:** Open. Delegated Codex runner prompts preserve exit codes since v2.2.0 (`74e8b5b`).
+
+Codex runs Windows commands through `pwsh -Command`, which reports 1 for any failing native command unless the command ends with `exit $LASTEXITCODE`. A Codex lead or Codex-native helper running its own checks still reports a failing check as 1. Pass versus fail stays correct; only the specific nonzero code is lost.
 
 ## 2. Compatibility, architecture and testing considerations
 
