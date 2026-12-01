@@ -601,3 +601,12 @@ The launcher now keeps the variable only when the helper is the program named in
 - **Tests.** The full Windows suite passed: 202 of 202 at `f9d5779` and 207 of 207 at `f636836`. At `4c06666`, the 15 delegation tests pass here; Codex reported the full suite at 208 on `123203b`.
 - **Direct Codex helper verified.** It works from Codex Desktop on Windows as of `4c06666`, which passes the Desktop sandbox variable to the helper only when the helper is the Desktop's own runtime. Recovery handling from `f636836` is accepted. macOS remains part of the planned Orchestrator-driven run.
 - **O34.** The version-advancement preconditions are deliberately kept for now. They are not an unresolved defect.
+
+## Follow-up review: final corrections (`85701d1`)
+
+**Status: resolved.** This review checks the Codex-hosted corrections that followed the overall Codex review of v2.2.0.
+
+- **Helper changes apply to the next dispatch.** The `helper` tool now replays the authoritative log on each call and uses the current assignment. This matches the Claude-hosted launcher. A call whose current assignment selects Claude is refused, with the revised settings and a pointer to native Agent or the Orchestrator-coordinated fallback. `claude-guest.md` tells the Orchestrator to pass an accepted helper change to the continuing lead at the next coherent boundary. No tool registration, permission change or forced restart was added. The tool is still offered only when a Codex helper route existed at launch. A later switch to Codex for a lead that started without one goes through the Orchestrator-coordinated fallback, as documented.
+- **Warnings are forwarded.** `helper_turn()` handles `warning` and `guardianWarning` before the thread-and-turn filter: server-wide warnings and warnings for this thread are kept, and warnings for other threads are dropped. Command evidence, final answers and completion still need the exact thread and turn.
+
+The delegation tests (35, including the new override and warning regressions) and the parity test pass in this review, and `git diff --check` is clean. The Claude-hosted session reports 228 of 228 for the full suite on top of this commit.

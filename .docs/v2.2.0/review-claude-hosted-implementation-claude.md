@@ -120,3 +120,17 @@ Nothing new is open in the Claude-hosted direction. The remaining items are unch
 The delegation and parity tests pass in this review, and `git diff --check` is clean. The implementing session reports 224 of 224 for the full suite. The checkout is clean, and no stray launcher output was committed.
 
 Nothing new is open. What remains untested is unchanged: macOS, process survival after a stop outside the one Windows run, and a real mid-turn model switch. The reducer bug stays deferred under roadmap #12.
+
+## Follow-up review: final corrections (`a041a1a`)
+
+**Status: resolved.** This review checks the Claude-hosted corrections that followed the overall Codex review of v2.2.0. Of that review's four findings, the user and this review agreed to fix three (two of them in this direction) and to document the fourth.
+
+- **A flagged review cannot pass the gate.** `record-return --guest-output` now refuses an Architect or Reviewer return whose launcher outcome has `settings_mismatch`, before it writes anything. The refusal names the model and effort that actually served the turn and tells the Orchestrator what to do next. `--accept-substitution` records the same output only after the user's acceptance has been recorded as a `user-override` of `/capability` that adds the substitution to `acknowledged_limitations`. That uses the existing schema, with no new event or field. The flag carries no authority of its own. Planner and Coder mismatches record as before. `codex-guest.md` and `workflow-recovery.md` now agree, which removes the earlier contradiction where the procedure said to record the flagged return but also said it could not satisfy the gate. The test goes from refusal (log bytes unchanged) to recorded acceptance to `spec_approved`.
+- **Warnings are forwarded.** `run_turn()` now handles `warning` and `guardianWarning` before the thread-and-turn filter. A warning with no thread is server-wide and is forwarded. A warning that names this thread is forwarded, and one that names another thread is dropped. Returns, command evidence and turn completion still need the exact thread and turn. This matches the Codex-hosted change in `85701d1`.
+- **Documented limitation.** A return can be lost if App Server closes after the final answer but before `turn/completed`. Recovery uses the existing checkpoints and a resume of the thread. No machinery was added.
+
+The delegation tests (35), parity (5) and Claude runtime (25) tests pass in this review, and `git diff --check` is clean. The implementing session reports 228 of 228 for the full suite. No native rerun was needed: one change affects only recording, and the other only which warning lines the launcher forwards.
+
+### Remaining, nonblocking
+
+- **Only Codex guest returns are refused.** A Claude-native Architect or Reviewer whose transcript shows a different model still gets only the capability note, as in v2.1.x. The Codex-hosted launcher flags `review_model_mismatch` and leaves the hold to the Codex Orchestrator's procedure (`claude-guest.md`). That is acceptable there because the Codex Orchestrator records the wrapper as a separate, deliberate step, and its procedure has no contradictory instruction.
