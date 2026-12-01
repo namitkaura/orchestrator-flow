@@ -285,7 +285,9 @@ def codex_helper(explicit, kind, settings, prompt, workspace, cancelled=lambda: 
             env.pop("CODEX_WINDOWS_REGISTERED_CORE")
     context = ("Act as a read-only explorer for a lead agent. Inspect the actual sources and cite file and line evidence."
                if kind == "explorer" else
-               "Act as a check runner for a lead agent. Run the lead's exact checks. Report actual exit statuses and results.")
+               "Act as a check runner for a lead agent. Run the lead's exact checks. Report actual exit statuses and results. "
+               "If your shell would mask a check's exit code, preserve it; under PowerShell end the command "
+               "with `; exit $LASTEXITCODE`.")
     context += (" Do not intentionally edit project files or publish. Use native tools and report any limitations. "
                 "Keep the final report concise.")
     refusals = Refusals()

@@ -18,6 +18,7 @@ import claude_log
 import codex_guest
 from codex_app_server import AppServer
 
+EXIT_CODE_RULE = "under PowerShell end the command with `; exit $LASTEXITCODE`"
 CODEX = {"provider": "codex", "model": "gpt-6-luna", "reasoning_effort": "medium"}
 
 
@@ -310,7 +311,7 @@ class HelperTests(unittest.TestCase):
     def test_codex_helper_turn_text_keeps_helper_rules_without_naming_the_workflow(self):
         # Codex matches skills by description, so naming the workflow would pull in the Orchestrator's skill.
         rules = {"exploration_helpers": ("read-only", "cite file and line evidence"),
-                 "helpers": ("Run the lead's exact checks", "actual exit statuses")}
+                 "helpers": ("Run the lead's exact checks", "actual exit statuses", EXIT_CODE_RULE)}
         for category, expected in rules.items():
             with self.subTest(category=category):
                 codex = {"provider": "codex", "model": "gpt-6-luna", "reasoning_effort": "low"}
@@ -324,6 +325,8 @@ class HelperTests(unittest.TestCase):
                 self.assertNotIn("Orchestrator Flow", text)
                 for rule in (*expected, "Do not intentionally edit project files or publish", "The lead's request."):
                     self.assertIn(rule, text)
+                if EXIT_CODE_RULE not in expected:
+                    self.assertNotIn("LASTEXITCODE", text)
 
     def test_guest_helper_tool_routes_each_kind_to_its_current_accepted_provider(self):
         flow = Flow(platform="claude-code", exploration_helpers={"model": "haiku", "reasoning_effort": "medium"})

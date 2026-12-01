@@ -25,6 +25,8 @@ from validate_orchestrator_artifacts import prepare_handoff, prepare_version_adv
 from workflow_artifacts import ValidationError, validate_capability
 from workflow_protocol import replay, resume_action
 
+EXIT_CODE_RULE = "under PowerShell end the command with `; exit $LASTEXITCODE`"
+
 
 class VersionAndProviderTests(unittest.TestCase):
     def test_advancement_preserves_approved_history_and_requires_delivered_quiescent_boundary(self):
@@ -199,7 +201,7 @@ class NativeBoundariesTests(unittest.TestCase):
         # Codex matches skills by description, so naming the workflow would pull in the Orchestrator's skill.
         thread = {"model": "gpt-6-luna", "reasoningEffort": "low", "sandbox": {"type": "readOnly"}}
         rules = {"explorer": ("read-only", "cite file and line evidence"),
-                 "runner": ("Run the lead's exact checks", "actual exit statuses")}
+                 "runner": ("Run the lead's exact checks", "actual exit statuses", EXIT_CODE_RULE)}
         for kind, expected in rules.items():
             with self.subTest(kind=kind):
                 server = Mock()
@@ -213,6 +215,8 @@ class NativeBoundariesTests(unittest.TestCase):
                 self.assertNotIn("Orchestrator Flow", text)
                 for rule in (*expected, "Do not intentionally edit project files or publish", "The lead's request."):
                     self.assertIn(rule, text)
+                if EXIT_CODE_RULE not in expected:
+                    self.assertNotIn("LASTEXITCODE", text)
 
     def test_material_helper_settings_mismatch_reports_observed_values_without_running_a_turn(self):
         workspace = Path.cwd()
