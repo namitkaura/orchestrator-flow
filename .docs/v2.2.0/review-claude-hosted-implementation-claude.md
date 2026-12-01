@@ -97,3 +97,11 @@ macOS, process survival after a stop outside this Windows run, and a real mid-tu
 ### New observation: Windows exit codes from Codex runners (nonblocking)
 
 Codex runs Windows commands with `pwsh -Command`. PowerShell then reports 1 for any failing native command, unless the command ends with `exit $LASTEXITCODE`. Pass and fail are always told apart correctly, but the specific nonzero code is lost. This matters when the code carries meaning. For example, pytest's exit 5 ("no tests collected") would be reported as 1, and a Red step could take it for the expected test failure. The runner prompt already asks for actual exit statuses, so the runner should keep them intact. Recommended: add one sentence to both launchers' Codex runner prompt telling the runner to keep each check's exit code intact when its shell would mask it (with `; exit $LASTEXITCODE` under PowerShell as the example), plus a unit test. Codex leads that run their own checks on Windows behave the same way. That case is not specific to delegation and is outside this release's scope.
+
+## Follow-up review (`74e8b5b`)
+
+**Status: resolved.** Both launchers' Codex runner prompts now say: "If your shell would mask a check's exit code, preserve it; under PowerShell end the command with `; exit $LASTEXITCODE`." The explorer, Claude helper and lead prompts are unchanged. The unit test in each direction checks that the runner text contains the sentence and the explorer text does not. In the native recheck, a Codex runner ran `python -B -c "raise SystemExit(3)"` with the suffix and reported exit 3. It read no `SKILL.md` and left the consumer unchanged. The delegation and parity tests pass in this review, and `git diff --check` is clean.
+
+Nit, no action: the suffix covers native commands such as Python, test runners and builds, which are what runners execute. If a check's last command were a PowerShell cmdlet, `$LASTEXITCODE` could be stale. The runner's own report and its command event still show the failure.
+
+Nothing new is open in the Claude-hosted direction. The remaining items are unchanged: macOS, process survival after a stop outside the one Windows run, a real mid-turn model switch, the deferred reducer bug, and Codex leads' own Windows exit codes outside delegation.
