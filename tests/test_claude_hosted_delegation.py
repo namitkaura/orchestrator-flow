@@ -161,6 +161,28 @@ class LeadLaunchTests(unittest.TestCase):
                       json.dumps(launch.sent("turn/start")[0]["params"]))
         self.assertTrue(outcome["validated"])
 
+    def test_warnings_follow_native_scope_and_evidence_stays_turn_scoped(self):
+        launch, wrapper, _ = self.planner()
+
+        def warned(thread, turn):
+            return [{"method": "warning", "params": {"message": "server-wide"}},
+                    {"method": "warning", "params": {"threadId": None, "message": "also server-wide"}},
+                    {"method": "warning", "params": {"threadId": thread, "message": "this thread"}},
+                    {"method": "guardianWarning", "params": {"threadId": thread, "message": "guardian for this thread"}},
+                    {"method": "warning", "params": {"threadId": "other", "message": "foreign warning"}},
+                    {"method": "guardianWarning", "params": {"threadId": "other", "message": "foreign guardian"}},
+                    item(thread, "other-turn", {"type": "commandExecution", "command": "foreign", "status": "completed"}),
+                    item(thread, "other-turn", {"type": "agentMessage", "phase": "final_answer", "text": "foreign answer"}),
+                    completed("other", turn, "failed"), completed(thread, "other-turn", "failed"),
+                    *final(json.dumps(wrapper))(thread, turn)]
+
+        code, outcome = launch(warned)
+        self.assertEqual((code, outcome["event"]), (0, "handoff"))
+        self.assertEqual(outcome["wrapper"], wrapper)
+        self.assertEqual([e["message"] for e in launch.events if e["event"] == "warning"],
+                         ["server-wide", "also server-wide", "this thread", "guardian for this thread"])
+        self.assertFalse(any(e["event"] == "command" for e in launch.events))
+
     def test_resume_handle_continues_the_same_thread_only_for_the_same_assignment(self):
         launch, wrapper, _ = self.planner()
         request = json.loads((launch.root / "request.json").read_text())
@@ -404,6 +426,50 @@ codex_guest_popen = codex_guest.subprocess.Popen
 
 
 class GuestRecordingTests(unittest.TestCase):
+    def test_flagged_review_return_cannot_satisfy_the_gate_until_the_substitution_is_accepted(self):
+        flow = Flow(platform="claude-code").finish_spec()
+        flow.log["workflow_version"] = "2.2.0"
+        flow.override("/capability/roles/architect", CODEX)
+        flow.start_review("spec")
+        previous = deepcopy(flow.log)
+        wrapper = flow.review_output("spec")
+        launch = Launch(self, previous, {"invocation": codex_guest.identity(wrapper["context"]), "context": "Review."})
+
+        def rerouted(thread, turn):
+            return [{"method": "model/rerouted", "params": {"threadId": thread, "turnId": turn, "toModel": "other-model"}},
+                    *final(json.dumps(wrapper))(thread, turn)]
+
+        code, outcome = launch(rerouted)
+        self.assertEqual(code, 1)
+        self.assertTrue(outcome["validated"] and outcome["settings_mismatch"])
+        log, output = launch.root / "task_log.json", launch.root / "launch.output"
+        output.write_text("".join(json.dumps(event) + "\n" for event in launch.events), encoding="utf-8")
+        before = log.read_bytes()
+        argv = ["record-return", "--log", str(log), "--guest-output", str(output)]
+        stderr = StringIO()
+        with patch("sys.stderr", stderr):
+            self.assertEqual(claude_log.main(argv), 1)
+        self.assertIn("settings_mismatch", stderr.getvalue())
+        self.assertIn("--accept-substitution", stderr.getvalue())
+        self.assertEqual(log.read_bytes(), before)
+        capability = previous["capability"]
+        accepted = {**capability, "acknowledged_limitations": [*capability["acknowledged_limitations"],
+                                                               "Architect review served by other-model."]}
+        acceptance = {"actor": "User", "requestor": "User", "event": "user-override", "details": {
+            "changes": [{"target": "/capability", "previous": capability, "new": accepted}],
+            "rationale": "The user accepted the substituted model for this review.",
+            "user_statement": "Accept the other-model review."}}
+        stdin = SimpleNamespace(buffer=BytesIO(json.dumps(acceptance).encode("utf-8")))
+        with patch("sys.stdin", stdin), redirect_stdout(StringIO()):
+            self.assertEqual(claude_log.main(["append-entry", "--log", str(log)]), 0)
+        printed = StringIO()
+        with redirect_stdout(printed):
+            self.assertEqual(claude_log.main([*argv, "--accept-substitution"]), 0)
+        summary = json.loads(printed.getvalue())
+        self.assertEqual((summary["recorded"]["event"], summary["status"]), ("spec-reviewed", "spec_approved"))
+        self.assertIn("observed model other-model, recorded gpt-6-luna", summary["capability_note"])
+        self.assertEqual(json.loads(log.read_text())["history"][-1]["spec_review_wrapper"], wrapper)
+
     def test_record_return_reads_the_finished_launch_output_once(self):
         flow = codex_planner_flow()
         previous = deepcopy(flow.log)

@@ -369,6 +369,14 @@ def record_return(args):
         source, agent_id = "codex_guest", event.get("thread")
         observed = event.get("observed") or {}
         record = {"message": {"model": observed.get("model")}, "effort": observed.get("effort")}
+        role = (value.get("context") or {}).get("role") if isinstance(value.get("context"), dict) else None
+        if event.get("settings_mismatch") and role in {"Architect", "Reviewer"} and not args.accept_substitution:
+            served = ", ".join(f"{key} {observed[key]}" for key in ("model", "effort") if observed.get(key)) or "unknown settings"
+            raise RecorderError("settings_mismatch", f"this {role} return was served with {served}, not the accepted "
+                                                     "settings, so it cannot satisfy the review gate; nothing was written. "
+                                                     "Keep the launch output as evidence, then rerun the review on the "
+                                                     "accepted model, or record the user's acceptance of the substitution "
+                                                     "and rerun this command with --accept-substitution")
     else:
         path = Path(args.transcript) if args.transcript else find_transcript(args.agent_id)
         records = read_records(path)
@@ -446,6 +454,9 @@ def main(argv=None):
     origin.add_argument("--guest-output", help="Read the return from a finished codex_guest.py launch's output")
     origin.add_argument("--stdin", action="store_true", help="Read unaltered inline JSON from stdin")
     record.add_argument("--workspace", help="Consumer root for workspace checks")
+    record.add_argument("--accept-substitution", action="store_true",
+                        help="Record an Architect or Reviewer guest return served with other settings, only after the "
+                             "user accepted the substitution; it records no user decision")
     entry = commands.add_parser("append-entry", help="Record one Orchestrator-authored entry read from stdin")
     entry.add_argument("--log", required=True, help="Authoritative task_log.json")
     entry.add_argument("--workspace", help="Consumer root for workspace checks")

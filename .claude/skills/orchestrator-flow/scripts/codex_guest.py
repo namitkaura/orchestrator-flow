@@ -199,6 +199,16 @@ def run_turn(server, thread, text, control=None, notify=None):
                     result["notices"].append("Steer rejected: " + clip(message["error"].get("message"), 200))
                 continue
             method, params = message["method"], message.get("params", {})
+            if method in {"warning", "guardianWarning"}:
+                # Warnings carry no turn: a warning without a thread is server-wide; otherwise it must target this thread.
+                target = params.get("threadId")
+                if target == thread_id or (method == "warning" and target is None):
+                    notice = clip(params.get("message"), 300)
+                    if len(result["notices"]) < 8:
+                        result["notices"].append(notice)
+                    if notify:
+                        notify(event="warning", message=notice)
+                continue
             if params.get("threadId") != thread_id or params.get("turnId", params.get("turn", {}).get("id")) != turn_id:
                 continue
             if method == "turn/completed":
@@ -216,7 +226,7 @@ def run_turn(server, thread, text, control=None, notify=None):
             elif method == "model/rerouted":
                 if not same_setting(thread["model"], params.get("toModel")):
                     result["rerouted"] = clip(params.get("toModel"), 120)
-            elif method in {"error", "warning", "guardianWarning"}:
+            elif method == "error":
                 notice = clip(params.get("message") or (params.get("error") or {}).get("message", method), 300)
                 if len(result["notices"]) < 8:
                     result["notices"].append(notice)
