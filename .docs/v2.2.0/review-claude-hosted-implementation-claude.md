@@ -50,3 +50,23 @@ These do not block acceptance.
 - **macOS** has not been run in either direction.
 - **The read-only check rule depends on the guest following its prompt.** If a read-only Codex lead still runs a check in its own sandbox, the resulting access-denied error can look like a product failure, as one Reviewer reported before the rule was added. One more sentence would help: an access-denied error from its own sandbox is an environment limit to rerun through the runner, not a finding.
 - **A descendant process that outlives a stop** remains an accepted risk in both directions.
+
+## Follow-up review (`0a9df78`)
+
+**Status: resolved.** The helper-wait and sandbox-denial gaps listed above are fixed and natively verified. ChatGPT's assessment agreed with this review's residual list and added the two-helper, over-limit test design used here.
+
+- **Waiting on a Codex helper.** `codex-guest.md` and all four Claude role contracts now say to start the launcher's helper request with Bash `run_in_background: true`, end the turn while waiting, and read the final `helper_return` line when the completion notice arrives. A foreground call with a long timeout is only a fallback for short requests.
+- **Sandbox denials.** The read-only guest prompt and the procedure say an access-denied error from the guest's own sandbox is an environment limit to rerun through the runner, not a finding. A unit test checks that the sentence reaches the guest.
+- **Native test.** A real background `flow-architect` on Sonnet, in a disposable consumer with inherited Windows permissions, used both helpers on Codex:
+  - The explorer ran in `readOnly`, cited file and line evidence and changed nothing.
+  - The runner check slept 150 seconds and exited 7. The exit code came back exactly from `workspaceWrite`.
+  - The lead was idle for 159 seconds, resumed on the completion notice 178 seconds after launch, and returned after 224 seconds. It never returned while a launch was pending.
+  - Its return was recorded from its transcript and the log validated as an append-only update.
+
+The delegation tests pass in this review. The implementing session reports 222 of 222 for the full suite and a clean `git diff --check`.
+
+### Remaining, nonblocking
+
+- **Stopping a Claude lead while its Codex helper runs.** The lead chooses the helper's stop path, so the Orchestrator cannot use it. Stopping the lead may end or orphan the launcher, and a Codex runner has workspace-write access. Before starting a conflicting writer after such a stop, confirm no launcher or `codex app-server` process from that lead remains. One sentence in `workflow-recovery.md` would cover this.
+- **Headless wake-up for a subagent.** The test started the lead from a desktop session. Headless `claude -p` already woke the Orchestrator itself on background completion, so a subagent is likely to behave the same, but that is unverified.
+- The Planner and Coder leads use the same helper path and were not run natively. macOS and a real mid-turn model switch remain untested natively.
