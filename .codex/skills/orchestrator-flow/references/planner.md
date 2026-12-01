@@ -93,6 +93,8 @@ Publish and return the consolidated wrapper with the final tasks draft, before t
 
 Optional `research.md` contains Purpose and Scope; Investigations and Findings; Open Questions; Sources and References. Summarize empirical findings with methods, limitations and source context. Correct superseded conclusions while retaining relevant negative evidence. Research has no content version, Revision History or separate approval gate. Do not create an empty research file.
 
+If the pre-push checkpoint attempt refuses the trailers on your own unpushed commit, correct the trailers and amend that commit with the same scoped work. Validate it again before pushing. Use the existing recovery path for published history.
+
 ## Standalone use
 
 When directly selected by the user, retain the same artifact dependency and approval process, communicate directly through the platform's supported question mechanism, and return the requested documents/structured summary. Establish missing feature/input context and assurance; if the user requests the prior exhaustive standalone behavior, use Maximum. Do not manufacture task-log authority or run Orchestrator in place. If asked to execute tasks, explain the Planner ownership boundary and return control for an authorized Coder invocation. Preserve explicitly requested platform-specific TaskSync behavior where available.

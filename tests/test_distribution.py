@@ -149,12 +149,16 @@ class DistributionTests(unittest.TestCase):
     def test_recording_detects_concurrent_changes_and_failed_readback(self):
         previous, wrapper = self.handoff()
         before = json.dumps(previous).encode("utf-8")
-        for reads in ([before, b"concurrent update"], [before, before, b"{}"]):
-            with self.subTest(reads=len(reads)), patch.object(Path, "read_bytes", side_effect=reads), \
-                    patch.object(Path, "write_bytes") as write, self.assertRaises(HandoffError) as caught:
-                record_handoff("task_log.json", wrapper)
-            self.assertEqual(caught.exception.category, "recording_error")
-            self.assertEqual(write.call_count, len(reads) - 2)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "task_log.json"
+            path.write_bytes(before)
+            for reads in ([before, b"concurrent update"], [before, before, b"{}"]):
+                with self.subTest(reads=len(reads)), patch.object(Path, "read_bytes", side_effect=reads), \
+                        patch("validate_orchestrator_artifacts.os.replace") as replace, self.assertRaises(HandoffError) as caught:
+                    record_handoff(path, wrapper)
+                self.assertEqual(caught.exception.category, "recording_error")
+                self.assertEqual(replace.call_count, len(reads) - 2)
+                self.assertEqual(list(Path(directory).iterdir()), [path])
 
     def test_native_value_comparison_preserves_types_order_and_unicode(self):
         self.assertTrue(json_values_equal({"a": "–", "b": [1]}, {"b": [1], "a": "\u2013"}))

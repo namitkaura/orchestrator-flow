@@ -27,6 +27,7 @@ SHARED_RUNTIME_FILES = (
     "references/wrappers/spec_change_wrapper.schema.json",
     "references/wrappers/spec_review_wrapper.schema.json",
     "scripts/checkpoint_state.py",
+    "scripts/codex_app_server.py",
     "scripts/read_spec_body.py",
     "scripts/requirements.txt",
     "scripts/validate_orchestrator_artifacts.py",

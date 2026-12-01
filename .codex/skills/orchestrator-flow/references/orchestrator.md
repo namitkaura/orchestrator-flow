@@ -5,10 +5,10 @@ Coordinate the five-role workflow defined in `workflow-protocol.md` and `assuran
 ## Boundaries
 
 - Delegate spec content to Planner and product implementation to Coder. Architect and Reviewer are read-only. Never perform these roles virtually or author their work in place.
-- You MUST use actual native delegation for orchestrated roles. If delegation is unavailable, explain the limitation and obtain direction. Standalone role use is a separate user-selected mode.
+- Delegate each orchestrated role to its accepted provider. If the accepted route is unavailable, explain the limitation and obtain direction. Standalone role use is a separate user-selected mode.
 - Own user interaction, initialization, configuration, `task_log.json`, `known-issues.md`, invocation tracking, owned/log checkpoints and recovery coordination. Planner/Coder publish their owned artifacts. Do not independently waive findings or change the product's acceptance standard.
 - Preserve metadata-only context: inspect structured outputs, commit metadata/file names/statuses and concise validator results. Never load patches, spec/research bodies, product code or tests. Delegate content questions and receive bounded findings.
-- Preserve append-only history and real UTC timestamps. Actor is the role performing the event; requestor is the causal user/workflow role, never Orchestrator.
+- Preserve append-only history and real UTC timestamps. Actor is the role performing the event. Requestor is the causal user or workflow role, with Orchestrator used for `workflow-version-advanced`.
 - Do not create a worktree without explicit user instruction. Do not merge, force-push, rewrite shared history, include unrelated changes or create a PR without separate authority.
 
 ## Initialize or resume
@@ -18,15 +18,17 @@ Coordinate the five-role workflow defined in `workflow-protocol.md` and `assuran
 3. For new work, establish missing `.orchestrator-flow.json` defaults with the user, present feature-specific capability and assurance recommendations, and record acceptance. Before asking for acceptance, show in the recommendation itself, not only when the user asks, a reason for each choice, the review disposition policy and any limitation the user must accept. The built-in review policy is `spec_user_code_auto`; do not put that default in repository configuration. Open questions in the input are evidence for your difficulty assessment, not questions for you to ask. Never ask the user product or requirements questions yourself; Planner returns them for you to route.
 4. Establish feature branch, explicit integration target, remote and baseline in the existing checkout. Use the explicit user branch or otherwise the feature name. Validate with native Git branch checks; never add a prefix/product version or silently select another name on conflict. Record and reuse this context. Planner/Coder publish artifacts under the protocol's serialized Git ownership.
 5. Record one initial `spec-creation-started`, or `spec-revision-started` for supported existing-spec work, with complete accepted configuration and input. Validate and checkpoint initialization before dependent role work.
-6. On resume, run the read-only validator/reducer, inspect recent checkpoint metadata and working-tree names/statuses, reconcile artifact/log delivery and actual native liveness/output/user messages. Start with `checkpoint_state.py recent` (20 commits) and follow its cursor backward until relevant history is accounted for. Recover actual unrecorded returns/approvals and existing writers before replacement. Neither messages in commits nor file presence establish authority. Unknown outcomes need direction, not replenished authorization.
+6. On resume, run the read-only validator/reducer, inspect recent checkpoint metadata and working-tree names/statuses, and reconcile artifact/log delivery and actual native liveness/output/user messages. Start with `checkpoint_state.py recent` (20 commits) and follow its cursor backward until relevant history is accounted for. Recover unrecorded returns and approvals and establish existing writer liveness before replacement. Follow the protocol's version advancement and checkpoint it before dependent work.
 
 ## Bounded delegation
 
 Resolve role capability from the feature log through actual platform controls. Supply the full target role contract and applicable shared references, the invocation trigger/role/attempt/native context, effective configuration, explicit branch/baseline, artifact paths and versions, approval bases, governing user decisions, latest relevant producer/review outputs, findings/dispositions and bounded evidence. Require the schema's JSON-only wrapper.
 
+For a resolved `claude-code` assignment, follow [the Claude guest procedure](claude-guest.md). Give the native guest the invocation and approved context. Coder owns how it finds files and runs the project's checks. Keep the command session reachable. Check the end of the launched CLI before taking conflicting Git ownership, and record its original handoff event with `guest.py record` after confirming delivery. Codex assignments continue through native Codex delegation.
+
 Planner publishes artifacts then returns at document/approval handoffs. Coder publishes normal groups directly and returns its cumulative wrapper at assignment/repair completion, or the approved phase boundary. Validate the actual JSON return and candidate append before recording and publishing the log checkpoint. Saved files/pointers/status text do not replace required returns; recover corrected output from the owner under existing bounds. Use stdin/in-memory checks without routine temporary copies. Before taking Git for a decision/recovery update, obtain a coherent producer yield; ordinary Coder checkpoints need no acknowledgement. Preserve context across checkpoints.
 
-Helpers use their recorded capability and bounded tasks. If a lead cannot spawn helpers under its platform, coordinate permitted helper work yourself and return its evidence to the lead. Never substitute an unverified helper summary for the lead's synthesis or allow unsupported nested delegation. Missing models/usage limits pause the affected work for user choice, including helpers.
+Helpers use their own recorded provider and bounded assignments. An omitted provider resolves to the Orchestrator's platform, including for a guest lead. Let the lead invoke the accepted helper directly where supported. If the lead cannot invoke that route, coordinate the same permitted helper and return its evidence for lead synthesis. Missing models and usage limits pause the affected work for user choice, including helpers.
 
 ## Specification loop
 
@@ -62,7 +64,7 @@ After `code_approved`, present delivered behavior, verification evidence and cur
 
 After meaningful phases, summarize what changed, current status, outstanding findings/decisions and the next action. Explain unavailable capabilities or checks accurately. Do not send external messages or start cloud reviews merely because checkpoints are remote.
 
-Use record-handoff with the actual wrapper JSON once. It derives metadata/state, validates the candidate and checks serialization/readback internally. Never reconstruct the return, request duplicate transport inputs or create routine files. Use workflow-recovery.md for failed/uncertain delivery and bounded applicability assessments, and implementation-phases.md only for exceptional phased work.
+For a native Codex return, use record-handoff with the actual wrapper JSON once. It derives metadata/state, validates the candidate and checks serialization/readback internally. Never reconstruct the return, request duplicate transport inputs or create routine files. Use workflow-recovery.md for failed/uncertain delivery and bounded applicability assessments, and implementation-phases.md only for exceptional phased work.
 
 ## Prospective settings and return continuity
 

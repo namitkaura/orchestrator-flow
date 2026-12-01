@@ -1,11 +1,11 @@
 # Orchestrator Flow
 
-Orchestrator Flow takes a proposal or bug report through **Planner → Architect → Coder → Reviewer**, coordinated by **Orchestrator**, with your approval at each gate, an append-only task log and checkpoints pushed to a feature branch. The current workflow, **2.1.3** ([VERSION](VERSION)), is implemented for Codex and Claude Code. This repository is the installation source: integrations run from this checkout through links, and maintaining the checkout doesn't run the workflow in it.
+Orchestrator Flow takes a proposal or bug report through **Planner → Architect → Coder → Reviewer**, coordinated by **Orchestrator**, with your approval at each gate, an append-only task log and checkpoints pushed to a feature branch. In **v2.2.0** ([VERSION](VERSION)), either Codex or Claude Code can host the workflow and delegate lead and helper assignments to the other provider. Both integrations run through links to this checkout.
 
 | Platform | Entry point and files | Status |
 | --- | --- | --- |
-| Codex | `$orchestrator-flow`: [skill](.codex/skills/orchestrator-flow/SKILL.md) | v2, using real subagents with no in-place role fallback |
-| Claude Code | `/orchestrator-flow`: [skill](.claude/skills/orchestrator-flow/SKILL.md), [agents](.claude/agents/orchestrator-flow) | v2, using real `flow-*` subagents with no in-place role fallback |
+| Codex | `$orchestrator-flow`: [skill](.codex/skills/orchestrator-flow/SKILL.md) | v2, with native Codex subagents and Claude Code guests |
+| Claude Code | `/orchestrator-flow`: [skill](.claude/skills/orchestrator-flow/SKILL.md), [agents](.claude/agents/orchestrator-flow) | v2, with native `flow-*` subagents and Codex guests |
 | GitHub Copilot | **Orchestrator** in the custom-agent selector: [agents](.github/agents), [prompts](.github/prompts/prompts.md) | Existing custom agents; v2 deferred. `.github/agents/` also holds the separate BugAgents, CoordinatorVersion and TaskSync agent sets, outside the v2 work. |
 | Cursor | `/cursor-orchestrate`: [rule](.cursor/rules/Orchestrator.mdc), [agents](.cursor/agents), [command](.cursor/commands/cursor-orchestrate.md) | Existing rule, command and agents; v2 deferred |
 
@@ -19,7 +19,7 @@ In v2 (Codex and Claude Code):
 - **Branches and checkpoints.** Work stays in your existing checkout, unless you ask for a worktree, on one feature branch: the branch you name, otherwise exactly the feature name, keeping any release version it has (for example `v2.1.0-claude-code-integration` or `unique-lines`), never with a `codex/`, `claude/` or other prefix. Every artifact and log checkpoint is committed and pushed to that branch, never to the integration branch. A failed push pauses the workflow until you decide.
 - **Interruptions.** Invoke the workflow again for the feature, and it continues from the task log and Git.
 - **Merging.** After acceptance, Orchestrator gives one conventional squash-commit message and you merge. No agent merges, force-pushes or deploys.
-- **Versions.** 2.1.3 applies to new work, logs written by 2.0.0 stay valid, and a resumed feature keeps its recorded version. Pre-2.0 logs aren't supported: Orchestrator stops for your direction instead of migrating them.
+- **Versions.** On resume, a newer compatible v2 installation advances the task log at a coherent boundary with one audited version event and a delivered log checkpoint. The recorded history and approvals carry forward. An older reader or incompatible major version stops before mutation.
 
 Both integrations implement the same protocol and task log through their own contracts, which hold the full rules: the protocol ([Codex](.codex/skills/orchestrator-flow/references/workflow-protocol.md), [Claude Code](.claude/skills/orchestrator-flow/references/workflow-protocol.md)), with `assurance.md`, `workflow-recovery.md`, `implementation-phases.md` and the role contracts beside it.
 
@@ -68,7 +68,7 @@ The integration is the [Orchestrator Flow skill](.claude/skills/orchestrator-flo
 | `flow-explorer` | Exploration and research helper, started by a lead |
 | `flow-runner` | Test and check runner, started by a lead |
 
-The main conversation is Orchestrator. It starts each lead as a background subagent with the feature's accepted model and effort, continues it across approvals and repairs by its agent ID, and records every return straight from the subagent's transcript, so large returns are never copied by hand. Leads start their own helpers, which Claude Code runs asynchronously; a lead waiting for a helper's report is still working. The `flow-` prefix keeps these agents from colliding with a project's own; you, the task log and the contracts still use the role names.
+The main conversation is Orchestrator. For Claude Code assignments, it starts leads as background subagents with the feature's accepted model and effort, continues them across approvals and repairs by agent ID, and records returns from their transcripts. Leads can start helpers and wait for their reports. The `flow-` prefix keeps these agents from colliding with a project's own agents. The task log and contracts use the role names.
 
 If you used the pre-v2 Claude Code integration, [migrate it](#upgrading-from-the-pre-v2-claude-integration) first. Then link the two folders. Both links are subfolders of your Claude Code folders, so your other skills and agents keep working beside them. These commands assume the links don't exist yet and `~/.claude/agents` is a real directory:
 
@@ -87,11 +87,11 @@ python3 -m venv "[ORCHESTRATOR_REPO_PATH]/.claude/skills/orchestrator-flow/.venv
 "[ORCHESTRATOR_REPO_PATH]/.claude/skills/orchestrator-flow/.venv/bin/python" -m pip install -r "[ORCHESTRATOR_REPO_PATH]/.claude/skills/orchestrator-flow/scripts/requirements.txt"
 ```
 
-Every workflow script runs as `<skill-dir>/.venv/bin/python <skill-dir>/scripts/<script>.py`, in the CLI and the desktop app alike. Only the startup check uses `python3`, so that it can report a missing or broken venv, for example after a system Python upgrade, with the commands that recreate it. Don't add this dependency to consuming projects.
+Workflow scripts use the skill's venv in both the CLI and the desktop app. The startup check uses the system interpreter so it can diagnose a missing or broken venv. Install the workflow dependencies in the skill's venv.
 
 **Version.** Orchestrator Flow requires **Claude Code 2.1.296 or newer**. Every `/orchestrator-flow` invocation, including a resume, first runs `scripts/check_claude_code.py`, which reports the version of the Claude Code actually running the session and stops the workflow with an update message when it's older. The CLI and the desktop app run separate copies of Claude Code: check the CLI with `claude --version` and update it with `claude update`; the desktop app's copy changes only when you update the Claude app. If the check can't run as part of the skill, Orchestrator runs it itself, and asks you before continuing when the version stays unknown.
 
-Windows setup for Claude Code isn't covered yet.
+**Windows.** Use the same Git symlink setup described above. In PowerShell, create the `.claude/skills` and `.claude/agents` parent directories if needed, then use `New-Item -ItemType SymbolicLink` to make the two directory links shown above. Create the skill venv with `python -m venv` and use its `.venv/Scripts/python.exe` to install the requirements and run the workflow scripts. If `python3` is unavailable, the Orchestrator can run the startup check with `python`.
 
 #### Permissions
 
@@ -121,7 +121,7 @@ To approve commands yourself, use `acceptEdits` mode with allow rules like these
 }
 ```
 
-A typed `/orchestrator-flow` pre-approves its own startup check; the `python3` rule covers a run you confirmed after asking in other words. `Bash(git push *)` also matches force-push variants; add ask or deny rules for them if you want that guard, although no workflow role force-pushes. A background agent's permission prompts appear in the main session and name the agent. Architect, Reviewer and the helpers have no edit tools, but their Bash use stays read-only by contract rather than by enforcement. Headless `claude -p` runs aren't supported, because they deny permission prompts. The workflow never changes the session's permission mode.
+A typed `/orchestrator-flow` pre-approves its own startup check; the `python3` rule covers a run you confirmed after asking in other words. `Bash(git push *)` also matches force-push variants; add ask or deny rules for them if you want that guard, although no workflow role force-pushes. A background agent's permission prompts appear in the main session and name the agent. Native Claude Architect, Reviewer and helpers have no edit tools and follow their role contracts when using shell commands. Use an interactive Orchestrator session for workflows that need permission prompts. Headless `claude -p` cannot answer them. The workflow never changes the session's permission mode.
 
 ### GitHub Copilot and Cursor
 
@@ -150,7 +150,7 @@ Copilot and Cursor keep their own entry points.
 
 In Claude Code the skill starts only when you invoke it; Claude never starts it on its own. If you ask for it in other words and Claude follows the skill without the command, it asks you to confirm first, then runs as if you had typed the command. Typing the command is still the better start for long runs: a skill Claude follows by hand is only a file it read, which may hold up less well through context compaction than an invoked skill.
 
-Claude Code leads run in the background, so you can keep talking to Orchestrator during long runs, for example to answer a question, approve a document or change a setting. `/tasks` lists the running agents. After an interruption, resume the same session (reopen it in the desktop app, or run `claude --resume` in the CLI) and run `/orchestrator-flow` again; Orchestrator continues each lead by its agent ID.
+Claude Code runs native leads and Codex guest launches in the background, so you can keep talking to Orchestrator during long runs. `/tasks` lists background work. After an interruption, resume the same session (reopen it in the desktop app, or run `claude --resume` in the CLI) and run `/orchestrator-flow` again. Orchestrator reconciles the task log and Git, then resumes available native agent or guest context.
 
 ### Configuration
 
@@ -178,7 +178,7 @@ Suggested Claude Code defaults:
 
 Claude Code's models are the short names `opus`, `sonnet`, `haiku` and `fable`. A short name resolves to the newest model in its family, or to the session's own model version when the session uses that family, so the log records the name chosen rather than an exact model version. Efforts are `low`, `medium`, `high`, `xhigh` and `max`, and the log always records an explicit effort. `exploration_helpers` assigns the exploration and research helpers, and `helpers` the test and check runners; without `exploration_helpers`, `helpers` covers both. These are defaults, not rules: Orchestrator may recommend Fable for a hard feature's Planner, Architect or Reviewer, or medium effort for a routine feature's Coder. Fable costs more than Opus, can bill usage credits and falls back to another model automatically when its safety classifiers flag a request; choosing it records that as an accepted limitation. `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` and `CLAUDE_CODE_EFFORT_LEVEL` override per-role choices; the startup check reports them and Orchestrator asks you to accept or remove them.
 
-An illustrative Codex default file follows. Replace `YOUR_AVAILABLE_MODEL` and confirm the supported effort values in your Codex configuration; these are examples, not a model fallback chain or a claim of availability. Codex keeps a single `helpers` assignment, so configure all five roles:
+An illustrative Codex default file follows. Replace `YOUR_AVAILABLE_MODEL` and confirm the supported effort values in your Codex configuration. This example uses one `helpers` assignment for both helper categories. Add `exploration_helpers` to configure explorers separately.
 
 ```json
 {
@@ -214,6 +214,18 @@ Create corresponding Architect, Coder, Reviewer and helper definitions with the 
 If an assignment can't be honored, or a lead or helper reaches a model limit, Orchestrator pauses the affected work and asks whether to choose another assignment or wait. It never silently falls back or changes assurance with a model substitution. An explicit `platform_default` value or a `not_supported` effort is a native limitation that Orchestrator discloses for you to accept. The configuration schema also accepts `github-copilot` and `cursor` keys, which don't imply v2 support in those integrations.
 
 The review-disposition policy is chosen per feature and recorded in the task log, not in the defaults. The built-in `spec_user_code_auto` has you decide on Architect's findings before Planner revises, while routine in-scope repairs after Reviewer's findings go ahead; `all_user` and `within_scope_auto` are the alternatives. Every policy keeps material document approvals, product decisions, must-fix exceptions, loop limits and operational authorization with you.
+
+### Cross-provider delegation
+
+Set `provider` to `codex` or `claude-code` on any lead or helper assignment and choose a model and effort supported by that provider. An assignment with no `provider` uses the active Orchestrator's platform in `capability.platform`, even if the helper's lead runs on the other provider. If the lead cannot dispatch the accepted helper, Orchestrator can coordinate it and return the evidence to that lead.
+
+Install both integrations from the same v2.2.0 checkout. Codex hosts Claude guests through the local Claude Code CLI signed in with a Claude account and uses the native `flow-*` agents. Claude Code hosts Codex guests through the local Codex App Server signed in with ChatGPT. Both directions were tested on Windows. The guest procedures cover setup, permissions and recovery. [Claude guests in Codex](.codex/skills/orchestrator-flow/references/claude-guest.md) · [Codex guests in Claude Code](.claude/skills/orchestrator-flow/references/codex-guest.md)
+
+The active Orchestrator keeps ownership of approvals and the task log. You can approve changes to future assignments or continue the entire workflow in the other host at a coherent role boundary. The workflow carries forward the recorded approvals, work and checkpoints. Native session handles belong to the host that created them. The [shared contract](.docs/v2.2.0/shared-heterogeneous-delegation-contract.md) describes how provider selection and recovery work.
+
+#### Windows troubleshooting
+
+Python 3.13's `tempfile.TemporaryDirectory` can create a private Windows directory that the Codex runner sandbox cannot access. If an otherwise authorized check raises `PermissionError` or `WinError 5` at a temporary path, report it as an environment failure and rerun the same check with another project-supported interpreter, or use a Claude runner if that assignment has been accepted. [Windows validation notes](.docs/v2.2.0/claude-hosted-validation.md#headless-orchestrator-with-planner-and-coder-leads-using-codex-helpers)
 
 ### Assurance
 

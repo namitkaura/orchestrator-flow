@@ -8,14 +8,19 @@ the Claude copy in a subprocess so the Claude runtime files, not the Codex modul
 process, are exercised.
 """
 from copy import deepcopy
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 import json
 import os
 import shutil
+import runpy
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / ".codex/skills/orchestrator-flow/scripts"))
@@ -387,30 +392,38 @@ class ClaudeStartupCheckTests(unittest.TestCase):
         self.skill = self.tmp / "skill"
         (self.skill / "scripts").mkdir(parents=True)
         shutil.copy2(CHECK, self.skill / "scripts/check_claude_code.py")
-        self.fake_python("exit 0")
+        self.venv_python = self.skill / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        self.responses = {}
+        self.fake_python(0)
 
-    def executable(self, path, body):
+    def executable(self, path, status, stdout="", stderr=""):
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8")
-        path.chmod(0o755)
+        path.touch()
+        self.responses[path.resolve()] = subprocess.CompletedProcess([str(path)], status, stdout, stderr)
         return path
 
-    def fake_python(self, body):
-        python = self.skill / ".venv/bin/python"
-        if python.is_symlink() or python.exists():
-            python.unlink()
-        return self.executable(python, body)
+    def fake_python(self, status, stderr=""):
+        return self.executable(self.venv_python, status, stderr=stderr)
 
     def check(self, env):
         environment = {key: value for key, value in os.environ.items() if not key.startswith("CLAUDE_")}
         environment.update(env)
-        result = subprocess.run([sys.executable, str(self.skill / "scripts/check_claude_code.py")], capture_output=True, text=True,
-                                encoding="utf-8", env=environment, cwd=self.tmp)
-        self.assertEqual(result.returncode, 0, "The startup check must always exit 0")
-        return result.stdout.splitlines()
+        def execute(argv, **options):
+            path = Path(argv[0]).resolve()
+            if path not in self.responses:
+                raise OSError("Not an executable")
+            return self.responses[path]
+
+        check = runpy.run_path(str(self.skill / "scripts/check_claude_code.py"))
+        output = StringIO()
+        runtime_os = SimpleNamespace(environ=environment, name=os.name)
+        with patch.dict(check["main"].__globals__, {"os": runtime_os}), \
+                patch("subprocess.run", side_effect=execute), redirect_stdout(output):
+            self.assertEqual(check["main"](), 0)
+        return output.getvalue().splitlines()
 
     def claude(self, output, status=0, path="bin/claude"):
-        return str(self.executable(self.tmp / path, f"echo '{output}'\nexit {status}"))
+        return str(self.executable(self.tmp / path, status, stdout=output))
 
     def test_running_version_is_compared_with_the_minimum(self):
         for version, verdict in (("2.1.295", "too_old"), ("2.1.296", "supported"), ("2.1.300", "supported"), ("2.2.0", "supported")):
@@ -435,17 +448,19 @@ class ClaudeStartupCheckTests(unittest.TestCase):
     def test_runtime_venv_problems_include_setup_commands(self):
         env = {"CLAUDE_CODE_EXECPATH": self.claude("2.1.300 (Claude Code)")}
         self.assertIn("Runtime venv: ok", self.check(env))
-        self.fake_python("echo \"ModuleNotFoundError: No module named 'jsonschema'\" >&2\nexit 1")
+        self.fake_python(1, "ModuleNotFoundError: No module named 'jsonschema'")
         self.assertIn("Runtime venv: missing_dependencies. Set it up before starting the workflow:", self.check(env))
-        python = self.skill / ".venv/bin/python"
+        python = self.venv_python
         python.unlink()
-        python.symlink_to(self.tmp / "removed-interpreter")
+        if os.name != "nt":
+            python.symlink_to(self.tmp / "removed-interpreter")
         lines = self.check(env)
         self.assertIn("Runtime venv: broken. Set it up before starting the workflow:", lines)
-        self.assertIn(f'  python3 -m venv --clear "{(self.skill / ".venv").resolve()}"', lines)
+        system_python = "python" if os.name == "nt" else "python3"
+        self.assertIn(f'  {system_python} -m venv --clear "{(self.skill / ".venv").resolve()}"', lines)
         shutil.rmtree(self.skill / ".venv")
         self.assertIn("Runtime venv: missing. Set it up before starting the workflow:", self.check(env))
-        self.fake_python("echo 'Fatal Python error: failed to start' >&2\nexit 1")
+        self.fake_python(1, "Fatal Python error: failed to start")
         self.assertIn("Runtime venv: broken. Set it up before starting the workflow:", self.check(env))
 
     def test_source_falls_back_to_the_entrypoint_then_stays_unnamed(self):

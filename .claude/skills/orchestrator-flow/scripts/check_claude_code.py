@@ -70,8 +70,9 @@ def version_lines(env):
 
 def venv_lines(skill_dir):
     venv = skill_dir / ".venv"
-    python = venv / "bin" / "python"
-    setup = [f'  python3 -m venv --clear "{venv}"',
+    python = venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    system_python = "python" if os.name == "nt" else "python3"
+    setup = [f'  {system_python} -m venv --clear "{venv}"',
              f'  "{python}" -m pip install -r "{skill_dir / "scripts" / "requirements.txt"}"']
     if not python.exists():
         state = "broken" if venv.exists() or python.is_symlink() else "missing"
