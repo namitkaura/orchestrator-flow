@@ -236,10 +236,18 @@ class LeadLaunchTests(unittest.TestCase):
                     *final(json.dumps(wrapper))(thread, turn)]
 
         code, outcome = launch(rerouted)
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 1)
         self.assertTrue(outcome["validated"])
         self.assertTrue(outcome["settings_mismatch"])
+        self.assertEqual(outcome["observed"]["model"], "other-model")
         self.assertIn("other-model", " ".join(outcome["notices"]))
+        output = launch.root / "launch.output"
+        output.write_text("".join(json.dumps(event) + "\n" for event in launch.events), encoding="utf-8")
+        printed = StringIO()
+        with redirect_stdout(printed):
+            self.assertEqual(claude_log.main(["record-return", "--log", str(launch.root / "task_log.json"),
+                                              "--guest-output", str(output)]), 0)
+        self.assertIn("observed model other-model, recorded gpt-6-luna", json.loads(printed.getvalue())["capability_note"])
 
     def test_stop_and_steer_controls_act_on_the_active_turn(self):
         launch, wrapper, _ = self.planner()
@@ -307,7 +315,8 @@ class HelperTests(unittest.TestCase):
                  {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
                  {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "helper", "arguments": {"kind": "explorer", "request": "Find X."}}},
                  {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "helper", "arguments": {"kind": "runner", "request": "Run Y."}}},
-                 {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "helper", "arguments": {"kind": "runner", "request": "Run Z."}}}]
+                 {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "helper", "arguments": {"kind": "runner", "request": "Run Z."}}},
+                 {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "other", "arguments": {"kind": "runner", "request": "Run Z."}}}]
         with tempfile.TemporaryDirectory() as temp:
             scratch = Path(temp)
             (scratch / "task_log.json").write_text(json.dumps(flow.log), encoding="utf-8")
@@ -322,13 +331,14 @@ class HelperTests(unittest.TestCase):
                     patch("codex_guest.codex_helper", side_effect=runner) as codex, patch("sys.stdin", stdin), redirect_stdout(output):
                 codex_guest.serve(scratch / "task_log.json", scratch, scratch, None, None, CLAUDE)
         replies = [json.loads(line) for line in output.getvalue().splitlines()]
-        self.assertEqual([r["id"] for r in replies], [1, 2, 3, 4, 5])
+        self.assertEqual([r["id"] for r in replies], [1, 2, 3, 4, 5, 6])
         self.assertEqual(replies[1]["result"]["tools"][0]["inputSchema"]["properties"]["kind"]["enum"], ["runner", "explorer"])
         self.assertEqual(claude.call_args.args[1:4], ("explorer", routes["explorer"], "Find X."))
         self.assertEqual(codex.call_args.args[1:4], ("runner", routes["runner"], "Run Y."))
         self.assertFalse(replies[2]["result"]["isError"])
         self.assertTrue(replies[4]["result"]["isError"])
         self.assertIn("stopping", replies[4]["result"]["content"][0]["text"])
+        self.assertEqual(replies[5]["result"]["content"][0]["text"], "Unknown tool; use helper.")
         self.assertFalse((scratch / "helper-running").exists())
 
     def test_claude_helper_uses_the_native_agent_with_accepted_settings_and_no_edit_tools(self):
@@ -356,6 +366,15 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(report["models"], ["claude-haiku-5-5"])
         self.assertEqual((report["turn_status"], report["report"]), ("completed", "Observed marker at README.md:4."))
         self.assertEqual(report["permission_denials"], ["Write"])
+        self.assertFalse(report["settings_mismatch"])
+
+    def test_claude_helper_model_is_checked_against_the_accepted_assignment(self):
+        cases = (("haiku", ["claude-haiku-5-5"], False, 0), ("claude-haiku-5-5", ["Claude-Haiku-5-5"], False, 1),
+                 ("haiku", ["claude-sonnet-5-5"], True, 1), ("platform_default", ["claude-sonnet-5-5"], False, 0))
+        for requested, served, mismatch, notices in cases:
+            with self.subTest(requested=requested, served=served):
+                result = codex_guest.claude_model_check(requested, served)
+                self.assertEqual((result[0], len(result[1])), (mismatch, notices))
 
 
 codex_guest_popen = codex_guest.subprocess.Popen

@@ -39,6 +39,9 @@ CLAUDE_CONFLICTS = {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE
                     "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_SUBAGENT_MODEL_FORCE", "CLAUDE_CODE_EFFORT_LEVEL",
                     "CLAUDE_EFFORT", "CLAUDECODE"}
 CORRECTIONS = 3
+CORRECTION_LIMIT = ("Fix the report's consistency; never drop or downgrade a finding or change your verdict just to pass "
+                    "validation.")
+CLAUDE_FAMILIES = {"haiku", "sonnet", "opus", "fable"}
 UNSET = {"platform_default", "not_supported"}
 
 
@@ -267,7 +270,7 @@ def codex_helper(explicit, kind, settings, request, workspace, cancelled=lambda:
         turn = {"status": "blocked", "final": "", "commands": [], "command_count": 0, "notices": [], "rerouted": None}
         if not mismatch:
             turn = run_turn(server, thread, context + request, notify=notify)
-    return {"provider": "codex", "model": thread["model"], "effort": thread.get("reasoningEffort"),
+    return {"provider": "codex", "model": turn["rerouted"] or thread["model"], "effort": thread.get("reasoningEffort"),
             "sandbox": thread["sandbox"]["type"], "turn_status": turn["status"], "report": clip(turn["final"], 4000),
             "commands": turn["commands"], "command_event_count": turn["command_count"],
             "declined_requests": requests.declined, "notices": notices + turn["notices"],
@@ -336,7 +339,25 @@ def claude_helper(explicit, kind, settings, request, workspace, skill, cancelled
         if not reader.is_alive():
             process.stdout.close()
     report["exit_code"] = process.returncode
+    report["settings_mismatch"], report["notices"] = claude_model_check(settings["model"], report["models"])
     return report
+
+
+def claude_model_check(requested, served):
+    """A case or spacing difference is a notice; another served model cannot satisfy the assignment."""
+    if requested == "platform_default":
+        return False, []
+    expected = requested.split("[", 1)[0].strip().casefold()
+    mismatch, notices = False, []
+    for model in served:
+        actual = model.split("[", 1)[0].strip().casefold()
+        if expected in CLAUDE_FAMILIES and actual.startswith(f"claude-{expected}-") or actual == expected:
+            if actual == expected and model != requested:
+                notices.append(f"Claude reported model {model!r} for {requested!r} (case or spacing difference).")
+            continue
+        mismatch = True
+        notices.append(f"Claude reported model {model!r} instead of the accepted {requested!r}.")
+    return mismatch, notices
 
 
 def serve(log_path, workspace, scratch, claude_bin, codex_bin, skill):
@@ -364,7 +385,8 @@ def serve(log_path, workspace, scratch, claude_bin, codex_bin, skill):
                 args = request["params"].get("arguments", {})
                 state = replay(read_json(log_path))
                 route = state.assignment(state.config, HELPERS[args["kind"]])
-                require(request["params"]["name"] == "helper" and not stopping(), "The Orchestrator is stopping this launch.")
+                require(request["params"]["name"] == "helper", "Unknown tool; use helper.")
+                require(not stopping(), "The Orchestrator is stopping this launch.")
                 active.touch()
                 confirmed = True
                 try:
@@ -424,7 +446,8 @@ def prompt(state, invocation, routes, log_ref, skill, context):
     authority = ("Publish your owned checkpoints to the recorded feature branch with Git and checkpoint_state.py, "
                  "recording attempt before each push. Never force-push, merge or switch branches."
                  if writer else "You are read-only: change no files and no Git state. Use the shell to read, inspect Git "
-                                "and run the workflow reader and validator.")
+                                "and run the workflow reader and validator. Your sandbox cannot write, so run tests, "
+                                "builds and other checks that write files through your runner helper.")
     expected = shape(role)
     return f"""This is an Orchestrator Flow assignment from a Claude Code Orchestrator. You are the {role}.
 Read {skill}/SKILL.md, your role contract {skill}/references/{role.lower()}.md and {skill}/references/assurance.md,
@@ -533,7 +556,9 @@ def run(args):
                             turn = run_turn(server, thread, text, control, emit)
                             outcome["turn_status"] = turn["status"]
                             outcome["notices"] += turn["notices"]
-                            outcome["settings_mismatch"] |= bool(turn["rerouted"])
+                            if turn["rerouted"]:  # Record the model that actually served the turn.
+                                outcome["settings_mismatch"] = True
+                                outcome["observed"]["model"] = turn["rerouted"]
                             emit(event="turn_completed", status=turn["status"], commands=turn["command_count"],
                                  failed_commands=turn["failed_commands"])
                             if turn["final"] is not None:
@@ -548,7 +573,7 @@ def run(args):
                                 break
                             emit(event="correction_requested", diagnostic=clip(outcome["diagnostic"], 500))
                             text = (f"The Orchestrator could not accept your final message: {outcome['diagnostic']}\n"
-                                    "Correct it within this same assignment. Reuse your completed work and published "
+                                    f"{CORRECTION_LIMIT} Correct it within this same assignment. Reuse your completed work and published "
                                     "checkpoints; change files or publish again only when the correction requires it. "
                                     "Your final message must be the complete JSON alone.")
                 finally:
@@ -567,7 +592,7 @@ def run(args):
         return 2
     if outcome["wrapper"] is not None:
         emit(event="handoff", **report)
-        clean = not helper_warning and "exit_unconfirmed" not in outcome
+        clean = not helper_warning and "exit_unconfirmed" not in outcome and not outcome["settings_mismatch"]
         return 0 if outcome["validated"] and clean else 1
     emit(event="blocked", message=outcome["diagnostic"] or "Codex returned no applicable handoff.", **report)
     return 1

@@ -35,6 +35,7 @@ from workflow_protocol import replay
 
 class NativeFixture:
     PLATFORM = "codex"
+    WORKFLOW_VERSION = None  # The installed VERSION unless a fixture starts from an earlier release.
 
     def __init__(self, directory, args):
         self.directory, self.args = directory, args
@@ -59,7 +60,7 @@ class NativeFixture:
         self.git("remote", "add", "origin", str(directory / "remote.git"))
         self.flow = Flow(assurance="basic", baseline=self.git("rev-parse", "HEAD"), platform=self.PLATFORM)
         log = self.flow.log
-        log["workflow_version"] = (ROOT / "VERSION").read_text().strip()
+        log["workflow_version"] = self.WORKFLOW_VERSION or (ROOT / "VERSION").read_text().strip()
         self.path = self.repo / log["task_log_ref"]
         self.assign(log["capability"]["roles"], args)
         start = log["history"][0]["details"]

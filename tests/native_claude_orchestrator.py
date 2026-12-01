@@ -46,18 +46,44 @@ def setup(args):
     git("add", "-A", cwd=repo)
     git("commit", "-q", "-m", "chore: bootstrap the line list project", cwd=repo)
     git("push", "-q", "-u", "origin", "main", cwd=repo)
-    # Project-level installation for this disposable consumer only; Git ignores it there.
-    (repo / ".claude/skills").mkdir(parents=True)
+    install(repo)
+    print(repo)
+
+
+def setup_codex_hosted(args):
+    """A delivered log from an earlier Codex-hosted release, paused at the coding-authorization boundary."""
+    sys.path.insert(0, str(ROOT / "tests"))
+    from native_codex_guest import NativeFixture
+
+    class CodexHosted(NativeFixture):
+        WORKFLOW_VERSION = args.from_codex_log
+
+        @staticmethod
+        def assign(roles, _):
+            for role in ("planner", "architect", "coder", "reviewer", "helpers"):
+                roles[role] = {"model": "gpt-6-luna", "reasoning_effort": "medium"}
+
+    directory = ROOT.parent / ("flow-claude-orchestrator-" + uuid4().hex[:12])
+    directory.mkdir()
+    fixture = CodexHosted(directory, args)
+    fixture.seed_accepted_spec()
+    install(fixture.repo)
+    print(fixture.repo)
+
+
+def install(repo):
+    """Project-level installation for this disposable consumer only; Git ignores it there."""
+    (repo / ".claude/skills").mkdir(parents=True, exist_ok=True)
     skill, link = ROOT / ".claude/skills/orchestrator-flow", repo / ".claude/skills/orchestrator-flow"
     if os.name == "nt":
         import _winapi  # A junction needs no symlink privilege.
         _winapi.CreateJunction(str(skill), str(link))
     else:
         os.symlink(skill, link, target_is_directory=True)
-    shutil.copytree(ROOT / ".claude/agents/orchestrator-flow", repo / ".claude/agents/orchestrator-flow")
+    if not (repo / ".claude/agents/orchestrator-flow").exists():
+        shutil.copytree(ROOT / ".claude/agents/orchestrator-flow", repo / ".claude/agents/orchestrator-flow")
     with (repo / ".git/info/exclude").open("a", encoding="utf-8") as exclude:
         exclude.write(".claude/\n")
-    print(repo)
 
 
 def say(args):
@@ -125,7 +151,11 @@ def say(args):
                 break
             idle = not running
     process.stdin.close()
-    process.wait()
+    try:
+        process.wait(timeout=15)
+    except subprocess.TimeoutExpired:  # An idle session can wait for input that never comes; its state is saved.
+        process.terminate()
+        process.wait()
     show(f"=== WAITING FOR USER (exit {process.returncode})\n{final}")
 
 
@@ -135,12 +165,19 @@ def main():
     create = commands.add_parser("setup")
     create.add_argument("--feature", default="v0.2.0-line-filter")
     create.add_argument("--proposal", default="04-contains-filter.md")
+    create.add_argument("--from-codex-log", metavar="VERSION",
+                        help="Instead, a delivered Codex-hosted log at this earlier workflow version, ready for coding")
     talk = commands.add_parser("say")
     talk.add_argument("consumer", type=Path)
     talk.add_argument("message", help="The user's message, or - for stdin")
     talk.add_argument("--model", default="sonnet", help="The Orchestrator session's model")
     args = parser.parse_args()
-    setup(args) if args.command == "setup" else say(args)
+    if args.command == "say":
+        say(args)
+    elif args.from_codex_log:
+        setup_codex_hosted(args)
+    else:
+        setup(args)
 
 
 if __name__ == "__main__":

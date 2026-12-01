@@ -103,7 +103,8 @@ def handback(log_path, invocation, capture, wrapper):
         error = str(exc)
     capture.write_text(json.dumps({"wrapper": wrapper, "validated": error is None, "diagnostic": error}), encoding="utf-8")
     if error:
-        raise ValidationError(error)
+        raise ValidationError(f"{error} Fix the report's consistency; never drop or downgrade a finding or "
+                              "change your verdict just to pass validation.")
     return "Handback validated. End this turn. The Orchestrator records it after checking checkpoint delivery."
 
 
