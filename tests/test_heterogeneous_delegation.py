@@ -18,7 +18,7 @@ from flow_fixtures import Flow
 
 ROOT = Path(__file__).resolve().parents[1] / ".codex/skills/orchestrator-flow"
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "codex-hosted")]
-from app_server import AppServer
+from codex_app_server import AppServer
 from guest_native import claude_command, codex_helper, helper_turn, models_differ, native_turn
 from guest import handback, identity, run as run_guest
 from validate_orchestrator_artifacts import prepare_handoff, prepare_version_advance
@@ -136,7 +136,7 @@ class NativeBoundariesTests(unittest.TestCase):
             self.assertEqual(argv[argv.index("--permission-mode") + 1], "dontAsk")
             allowed = argv[argv.index("--allowedTools") + 1].split(",")
             denied = argv[argv.index("--disallowedTools") + 1].split(",")
-            self.assertIn("Bash", allowed)
+            self.assertTrue({"Bash", "PowerShell"} <= set(allowed))
             self.assertNotIn("Bash", denied)
             if role not in {"planner", "coder"}:
                 self.assertTrue({"Edit", "Write", "NotebookEdit"} <= set(denied))
@@ -166,8 +166,12 @@ class NativeBoundariesTests(unittest.TestCase):
                                                             "delta": "raw-stream-only"}},
             {"method": "turn/completed", "params": {"threadId": "thread", "turn": {"id": "turn", "status": "completed"}}},
         ])
+        def attach(*args):
+            server.on_request = args[4]
+            return nullcontext(server)
+
         with patch("guest_native.native_cli", return_value=("codex", {})), patch(
-                "guest_native.AppServer", return_value=nullcontext(server)) as launch:
+                "guest_native.AppServer", side_effect=attach) as launch:
             result = codex_helper("codex", "runner", settings, "Run the fixture checks.", workspace)
         self.assertEqual(launch.call_args.args[:3], ("codex", workspace, {}))
         sent = list(map(json.loads, server.process.stdin.getvalue().splitlines()))
@@ -276,7 +280,7 @@ class NativeBoundariesTests(unittest.TestCase):
         def sleeper(argv, **kwargs):
             return popen([sys.executable, "-c", "import time; time.sleep(30)"], **kwargs)
 
-        with patch("app_server.subprocess.Popen", side_effect=sleeper) as launch:
+        with patch("codex_app_server.subprocess.Popen", side_effect=sleeper) as launch:
             with AppServer("codex", Path.cwd(), os.environ.copy(), cancel.is_set) as server:
                 self.assertIsNone(server.process.poll())
                 cancel.set()

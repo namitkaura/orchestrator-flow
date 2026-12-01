@@ -23,7 +23,7 @@ Follow the consuming project's AGENTS.md/README and project-owned coding directi
 
 ## Native execution and ownership
 
-Orchestrated Planner, Architect, Coder and Reviewer work requires real delegation to the accepted provider. Use native Codex agents for Codex assignments and the native local Claude CLI for accepted Claude Code assignments. If the accepted route is unavailable, obtain direction. Standalone use is separate.
+Orchestrated Planner, Architect, Coder and Reviewer work requires real delegation to the accepted provider. Use native Codex agents for Codex assignments and the native local Claude CLI for accepted Claude Code assignments. A role launched as the guest of a Claude Code Orchestrator follows its role contract and its launch instructions for helpers and the final return. If the accepted route is unavailable, obtain direction. Standalone use is separate.
 
 Use accepted model/effort through native controls or matching configured agent settings. Check availability and effective overrides; prompt text alone cannot enforce inference settings. Where custom agents expose model and model_reasoning_effort, verify those settings against the accepted feature assignment. Never create a competing profile silently or fall back to a different model. Obtain direction for unavailable controls or usage limits, including helpers.
 

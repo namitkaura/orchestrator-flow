@@ -1,4 +1,10 @@
-"""Small stdio JSON-RPC client for a locally signed-in Codex App Server."""
+"""Small stdio JSON-RPC client for a locally signed-in Codex App Server.
+
+Both Orchestrator Flow integrations carry this transport byte for byte. It owns the
+process lifetime, initialization, request/reply routing and notification delivery.
+Callers own role, approval and session policy: they answer each server request
+through `on_request(server, message)` and decide when a launch is cancelled.
+"""
 
 from contextlib import suppress
 import json
@@ -21,19 +27,23 @@ class AppServerExitUnconfirmed(ValueError):
     """The process could still be running after a stop failure."""
 
 
+def unsupported(server, message):
+    server.send(id=message["id"], error={"code": -32601, "message": "Unsupported request."})
+
+
 class AppServer:
-    def __init__(self, binary, workspace, env, cancelled):
+    def __init__(self, binary, workspace, env, cancelled=lambda: False, on_request=unsupported):
         self.binary, self.workspace, self.env = binary, workspace, env
+        # Called between messages. It can also apply caller controls such as a steer.
         self.cancelled = cancelled
+        self.on_request = on_request
         self.lines = Queue()
         self.next_id = 0
         self.received_bytes = 0
-        self.refusals = []
-        self.refusal_count = 0
 
     def __enter__(self):
         if self.cancelled():
-            raise InterruptedError("Codex helper stopped before launch.")
+            raise InterruptedError("Codex App Server launch was cancelled.")
         self.process = subprocess.Popen([self.binary, "app-server", "--listen", "stdio://"],
                                         cwd=self.workspace, env=self.env, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE)
@@ -66,24 +76,10 @@ class AppServer:
         self.process.stdin.write((json.dumps(message) + "\n").encode("utf-8"))
         self.process.stdin.flush()
 
-    def refuse(self, message):
-        method = message["method"]
-        self.refusal_count += 1
-        if len(self.refusals) < 6:
-            self.refusals.append(method[:120])
-        if method == "mcpServer/elicitation/request":
-            self.send(id=message["id"], result={"action": "decline"})
-        elif method == "item/permissions/requestApproval":
-            self.send(id=message["id"], result={"permissions": {}, "scope": "turn"})
-        elif method in {"item/commandExecution/requestApproval", "item/fileChange/requestApproval"}:
-            self.send(id=message["id"], result={"decision": "decline"})
-        else:
-            self.send(id=message["id"], error={"code": -32601, "message": "Unexpected request refused by helper client."})
-
     def messages(self):
         while True:
             if self.cancelled():
-                raise InterruptedError("Codex helper stopped.")
+                raise InterruptedError("Codex App Server work was cancelled.")
             try:
                 line = self.lines.get(timeout=0.1)
             except Empty:
@@ -97,7 +93,7 @@ class AppServer:
             if not isinstance(message, dict):
                 raise ValueError("Codex App Server sent an invalid JSON-RPC message.")
             if "id" in message and "method" in message:
-                self.refuse(message)
+                self.on_request(self, message)
             else:
                 yield message
 

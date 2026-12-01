@@ -13,7 +13,7 @@ from uuid import uuid4
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "scripts"))
-from app_server import AppServerExitUnconfirmed
+from codex_app_server import AppServerExitUnconfirmed
 from guest_native import claude_command, codex_helper, emit, models_differ, native_turn, signed_in
 from validate_orchestrator_artifacts import prepare_handoff, read_json
 from workflow_artifacts import ValidationError, require

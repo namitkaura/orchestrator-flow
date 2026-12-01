@@ -34,6 +34,8 @@ from workflow_protocol import replay
 
 
 class NativeFixture:
+    PLATFORM = "codex"
+
     def __init__(self, directory, args):
         self.directory, self.args = directory, args
         self.repo = directory / "repo"
@@ -55,20 +57,23 @@ class NativeFixture:
         self.git("commit", "-m", "Fixture baseline")
         self.git("checkout", "-b", "feature/example")
         self.git("remote", "add", "origin", str(directory / "remote.git"))
-        self.flow = Flow(assurance="basic", baseline=self.git("rev-parse", "HEAD"))
+        self.flow = Flow(assurance="basic", baseline=self.git("rev-parse", "HEAD"), platform=self.PLATFORM)
         log = self.flow.log
         log["workflow_version"] = (ROOT / "VERSION").read_text().strip()
         self.path = self.repo / log["task_log_ref"]
-        assignment = {"provider": "claude-code", "model": args.claude_model, "reasoning_effort": args.claude_effort}
-        for role in ("planner", "architect", "coder", "reviewer", "helpers"):
-            log["capability"]["roles"][role] = assignment.copy()
-        log["capability"]["roles"]["exploration_helpers"] = {
-            "model": args.codex_model, "reasoning_effort": args.codex_effort}
+        self.assign(log["capability"]["roles"], args)
         start = log["history"][0]["details"]
         start["initial_configuration"] = self.flow.configuration()
         start["request"] = ("Make canonical_label return the trimmed lowercase string for its string input. "
                             "Non-str inputs are unsupported and their incidental baseline behavior need not be preserved.")
         self.checkpoint()
+
+    @staticmethod
+    def assign(roles, args):
+        assignment = {"provider": "claude-code", "model": args.claude_model, "reasoning_effort": args.claude_effort}
+        for role in ("planner", "architect", "coder", "reviewer", "helpers"):
+            roles[role] = assignment.copy()
+        roles["exploration_helpers"] = {"model": args.codex_model, "reasoning_effort": args.codex_effort}
 
     def git(self, *argv, cwd=None):
         process = subprocess.run(["git", "-C", str(cwd or self.repo), *argv], check=True, text=True,

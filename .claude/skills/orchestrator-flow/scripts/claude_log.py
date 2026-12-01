@@ -2,8 +2,9 @@
 """Record Orchestrator Flow task-log entries in Claude Code.
 
 record-return  Record a role's actual return, read from its subagent transcript by agent ID (or an
-               explicit transcript path, or unaltered inline JSON on stdin). Wrappers go through the
-               shared record_handoff; a Coder coordination report is recorded as coding-updated.
+               explicit transcript path, a Codex guest launch's output, or unaltered inline JSON on stdin).
+               Wrappers go through the shared record_handoff; a Coder coordination report is recorded as
+               coding-updated.
 append-entry   Record one Orchestrator-authored entry ({actor, requestor, event, details}) from stdin.
 find-agent     Find a lead's agent ID from the feature and invocation lines its start prompt carries.
 
@@ -233,6 +234,24 @@ def read_inline():
     return parse_report(text)
 
 
+def read_guest_output(path):
+    """Return the actual JSON return and outcome event from a finished codex_guest.py launch's output."""
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as exc:
+        raise RecorderError("transcript_unavailable", str(exc)) from exc
+    for line in reversed(lines):
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict) and event.get("event") in {"handoff", "stopped", "blocked"}:
+            if not isinstance(event.get("wrapper"), dict):
+                raise RecorderError("no_completed_report", "the Codex launch ended without a JSON return")
+            return event["wrapper"], event
+    raise RecorderError("no_completed_report", "the Codex launch has not finished")
+
+
 def payload(entry):
     return next((entry[key] for key in WRAPPER_KEYS if key in entry), entry.get("details"))
 
@@ -345,6 +364,11 @@ def record_return(args):
     record, agent_id = None, args.agent_id
     if args.stdin:
         value, source = read_inline(), "stdin"
+    elif args.guest_output:
+        value, event = read_guest_output(args.guest_output)
+        source, agent_id = "codex_guest", event.get("thread")
+        observed = event.get("observed") or {}
+        record = {"message": {"model": observed.get("model")}, "effort": observed.get("effort")}
     else:
         path = Path(args.transcript) if args.transcript else find_transcript(args.agent_id)
         records = read_records(path)
@@ -419,6 +443,7 @@ def main(argv=None):
     origin = record.add_mutually_exclusive_group(required=True)
     origin.add_argument("--agent-id", help="Read the return from this agent's transcript in the current session")
     origin.add_argument("--transcript", help="Read the return from this transcript file")
+    origin.add_argument("--guest-output", help="Read the return from a finished codex_guest.py launch's output")
     origin.add_argument("--stdin", action="store_true", help="Read unaltered inline JSON from stdin")
     record.add_argument("--workspace", help="Consumer root for workspace checks")
     entry = commands.add_parser("append-entry", help="Record one Orchestrator-authored entry read from stdin")

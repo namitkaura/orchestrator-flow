@@ -9,7 +9,29 @@ import shutil
 import subprocess
 import time
 
-from app_server import AppServer, stop
+from codex_app_server import AppServer, stop
+
+
+class Refusals:
+    """Decline every server request the short-lived helper did not expect, keeping a bounded record."""
+
+    def __init__(self):
+        self.methods = []
+        self.count = 0
+
+    def __call__(self, server, message):
+        method = message["method"]
+        self.count += 1
+        if len(self.methods) < 6:
+            self.methods.append(method[:120])
+        if method == "mcpServer/elicitation/request":
+            server.send(id=message["id"], result={"action": "decline"})
+        elif method == "item/permissions/requestApproval":
+            server.send(id=message["id"], result={"permissions": {}, "scope": "turn"})
+        elif method in {"item/commandExecution/requestApproval", "item/fileChange/requestApproval"}:
+            server.send(id=message["id"], result={"decision": "decline"})
+        else:
+            server.send(id=message["id"], error={"code": -32601, "message": "Unexpected request refused by helper client."})
 
 
 def emit(**event):
@@ -53,7 +75,8 @@ def claude_command(binary, role, settings, session, resume, routes, mcp):
     writable = role in {"planner", "coder"}
     # Native read-only roles use Bash for inspection and approved checks under
     # their existing role contracts. Their file-edit tools remain denied.
-    allowed = ["Read", "Glob", "Grep", "Bash", "WebFetch", "WebSearch"]
+    # Claude Code on Windows can run shell commands through its PowerShell tool as well as Bash.
+    allowed = ["Read", "Glob", "Grep", "Bash", "PowerShell", "WebFetch", "WebSearch"]
     denied = ["EnterWorktree", "ExitWorktree", "ExitPlanMode"]
     (allowed if writable else denied).extend(("Edit", "Write", "NotebookEdit"))
     allowed.extend(f"Agent(flow-{kind})" for kind, route in routes.items() if route["platform"] == "claude-code")
@@ -250,8 +273,7 @@ def helper_turn(server, thread, prompt):
     if rerouted_model:
         notices.append(f"Model rerouted to {rerouted_model}. This turn does not satisfy the accepted model assignment.")
     return {"turn_status": status, "report": answer, "commands": commands, "command_event_count": command_count,
-            "refusals": server.refusals, "refusal_count": server.refusal_count, "notices": notices,
-            "settings_mismatch": rerouted_model is not None}
+            "notices": notices, "settings_mismatch": rerouted_model is not None}
 
 
 def codex_helper(explicit, kind, settings, prompt, workspace, cancelled=lambda: False):
@@ -266,16 +288,17 @@ def codex_helper(explicit, kind, settings, prompt, workspace, cancelled=lambda: 
                "Act as an Orchestrator Flow runner. Run the lead's exact checks. Report actual exit statuses and results.")
     context += (" Do not intentionally edit project files or publish. Use native tools and report any limitations. "
                 "Keep the final report concise.")
-    with AppServer(binary, workspace, env, cancelled) as server:
+    refusals = Refusals()
+    with AppServer(binary, workspace, env, cancelled, refusals) as server:
         server.initialize()
         thread = helper_thread(server, kind, settings, workspace)
         mismatch, notices = helper_settings(settings, thread)
         if mismatch:
             result = {"turn_status": "blocked", "report": "", "commands": [], "command_event_count": 0,
-                      "refusals": server.refusals, "refusal_count": server.refusal_count, "notices": notices,
-                      "settings_mismatch": True}
+                      "notices": notices, "settings_mismatch": True}
         else:
             result = helper_turn(server, thread, context + "\n" + prompt)
             result["notices"][:0] = notices
     return {"account": "chatgpt", "model": thread["model"], "effort": thread.get("reasoningEffort"),
-            "sandbox": thread["sandbox"]["type"], "approval_policy": "never", "approval_reviewer": "user", **result}
+            "sandbox": thread["sandbox"]["type"], "approval_policy": "never", "approval_reviewer": "user", **result,
+            "refusals": refusals.methods, "refusal_count": refusals.count}
