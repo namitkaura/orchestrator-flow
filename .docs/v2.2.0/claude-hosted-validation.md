@@ -107,6 +107,28 @@ This was native evidence from a second disposable consumer. It held a delivered 
 - It recognized that the seeded Architect review cited files absent from the repository and flagged it before any coding authorization. The driver told it the evidence was synthetic fixture data.
 - It proposed host-relative assignments for continuing in Claude Code. The driver kept the Coder on Codex, and the Orchestrator recorded a complete `/capability` override (event 11) with platform `claude-code` and an explicit `codex` Coder. It delivered that checkpoint and stopped without authorizing coding or starting any role.
 
+## Claude lead waiting on Codex helpers
+
+A focused native test, run after the review of `28be24b`, determined how a background Claude lead waits for a Codex helper. A foreground Bash call stops after 2 minutes by default and 10 at most, which a Codex helper turn can exceed.
+
+- **Setup.**
+  - The disposable consumer was created beside the checkout with ordinary inherited Windows permissions; every ACL entry was inherited.
+  - Its log was at `spec_in_review` (trigger 8) with platform `claude-code` and a Claude Architect on Sonnet at medium effort.
+  - Both helper assignments selected Codex: runner GPT-6 Luna at medium effort, explorer GPT-6 Luna at low effort.
+  - The Claude Code desktop session started the real `flow-architect` agent with `run_in_background: true`, as the Orchestrator does.
+  - The lead was told to start both launches with Bash `run_in_background: true` and to wait for their completion notices without polling.
+- **Route (a) worked.** The lead started the explorer (04:40:53 UTC) and the runner (04:40:55), finished its own reading, and ended its turn at 04:41:14. Claude Code reported it as waiting on its own background work.
+  - The explorer's completion notice resumed it at 04:41:08, during that reading. The runner's notice resumed it at 04:43:53, 178 s after launch and after 159 s with no lead activity.
+  - It then read each output file's final `helper_return` line, validated its wrapper and handed back at 04:44:27.
+  - It never returned while a launch was pending and made no Monitor calls, so the Monitor route (b) was not needed.
+- **Runner.** The check `python -B ../slow_check.py` slept 150 s and exited 7.
+  - The `helper_return` reported provider `codex`, GPT-6 Luna at medium effort, sandbox `workspaceWrite`, no settings mismatch and no declined requests.
+  - The command event showed status `failed`, exit code 7 and both progress lines. The lead's `codex-runner` check reported exit 7 exactly, as an expected probe result rather than a finding.
+- **Explorer.** The `helper_return` reported GPT-6 Luna at low effort and sandbox `readOnly`. It cited `label.py:2` (`return value`). Its two commands were a file listing and a numbered file read. The consumer's HEAD and working tree were unchanged after the review.
+- **Recording.** `claude_log.py record-return --agent-id <id> --workspace .` recorded the lead's actual return as event 9, `spec-reviewed`, observed Sonnet at medium effort, with status `spec_approved`. `validate_orchestrator_artifacts.py task-log --previous <previous log> --workspace .` passed.
+
+The documented route is therefore: start the launcher with Bash `run_in_background: true`, end the turn while waiting as for an Agent helper, then read the final `helper_return` line. A long-timeout foreground call remains a fallback for short requests only. The same review added an instruction to read-only guests: an access-denied error from their own sandbox is an environment limit, rerun through the runner helper, and not a finding.
+
 ## Findings fixed during validation
 
 Native runs found these product issues, which were fixed and retested.
@@ -138,4 +160,4 @@ These were problems in the test drivers, not in the integration.
 - **Inherited user MCP servers.** Guests inherit the user's own Codex MCP servers. One run called a user-configured server, which failed harmlessly.
 - **Unconfirmed values.** Codex reported effort for every thread. Claude helpers do not report effort, and the Orchestrator's own summaries did not show helper models. The launcher's helper results include the served Claude model.
 - **Writer guest access.** Writer guests run with full access by decision. Their limits are the role contract, approvals and authorization, not a sandbox. A surviving descendant process after a stop remains a residual risk.
-- **Not natively tested.** macOS; a Claude lead using an explicitly selected Codex helper through the launcher's helper request (covered by unit tests); a native mid-turn model reroute (covered by unit tests); and a Codex guest on a second host taking over an active agent, which the design does not support.
+- **Not natively tested.** macOS; a Claude Planner or Coder lead using a Codex helper (the Architect test above exercised the same launcher path); a native mid-turn model reroute (covered by unit tests); and a Codex guest on a second host taking over an active agent, which the design does not support.

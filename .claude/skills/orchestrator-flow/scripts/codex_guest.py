@@ -447,7 +447,9 @@ def prompt(state, invocation, routes, log_ref, skill, context):
                  "recording attempt before each push. Never force-push, merge or switch branches."
                  if writer else "You are read-only: change no files and no Git state. Use the shell to read, inspect Git "
                                 "and run the workflow reader and validator. Your sandbox cannot write, so run tests, "
-                                "builds and other checks that write files through your runner helper.")
+                                "builds and other checks that write files through your runner helper. An access-denied "
+                                "error from your own sandbox is an environment limit: rerun that check through your "
+                                "runner helper; it is not a finding.")
     expected = shape(role)
     return f"""This is an Orchestrator Flow assignment from a Claude Code Orchestrator. You are the {role}.
 Read {skill}/SKILL.md, your role contract {skill}/references/{role.lower()}.md and {skill}/references/assurance.md,

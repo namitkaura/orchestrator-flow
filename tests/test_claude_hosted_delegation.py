@@ -156,6 +156,8 @@ class LeadLaunchTests(unittest.TestCase):
         code, outcome = launch(final(json.dumps(wrapper)))
         self.assertEqual(code, 0)
         self.assertEqual(launch.sent("thread/start")[0]["params"]["sandbox"], "read-only")
+        self.assertIn("access-denied error from your own sandbox is an environment limit",
+                      json.dumps(launch.sent("turn/start")[0]["params"]))
         self.assertTrue(outcome["validated"])
 
     def test_resume_handle_continues_the_same_thread_only_for_the_same_assignment(self):
