@@ -42,3 +42,14 @@ I did not repeat live model runs. The four findings above came from local code, 
 **Verification.** All **60 focused tests** passed: 18 Codex-hosted delegation tests, 17 Claude-hosted delegation tests, and 25 Claude runtime tests. The separate Reviewer probe and `git diff --check` also passed. The **228-test full-suite pass** is the implementing threads’ result. I did not repeat the full suite or live provider runs. The interrupted-return case is documented and remains an accepted limitation.
 
 I verified that `85701d19` and `a041a1af` are consecutive descendants of the previously reviewed tip. The local branch and GitHub both point to `5c352ada`, one commit later, and the integration code and tests there match `a041a1af`. I left that later independent review unread. The checkout is clean; I made no repository changes, commits, pushes, or merges.
+
+## Follow-up review of behavioral consistency (`95a02cfa`)
+
+**Accepted for release at [`95a02cfa`](https://github.com/namitkaura/orchestrator-flow/commit/95a02cfafe8dceb73c59043838e87566da3d4841).** I verified both consistency adjustments and found no new release blocker.
+
+- **Guest review recording now behaves consistently in both directions.** On a Codex host, `guest.py record` receives the original Claude handoff event and refuses a flagged Architect or Reviewer return before writing to the log. The tests confirm that refusal leaves the log byte-for-byte unchanged and that, after a recorded user acceptance, the same event records its wrapper unchanged. As on the Claude host, `--accept-substitution` relies on the Orchestrator having recorded the actual decision. Native Codex roles keep their existing recording path. [Guest recorder](https://github.com/namitkaura/orchestrator-flow/blob/95a02cfafe8dceb73c59043838e87566da3d4841/.codex/skills/orchestrator-flow/codex-hosted/guest.py#L259)
+- **The helper timing clarification addresses my earlier observation.** If an override must govern the very next native Claude helper, the Orchestrator must communicate it before dispatch or coordinate a coherent yield. Helpers already running can finish. This was an instructional change only. [Guest procedure](https://github.com/namitkaura/orchestrator-flow/blob/95a02cfafe8dceb73c59043838e87566da3d4841/.codex/skills/orchestrator-flow/references/claude-guest.md#L23)
+
+I independently ran **42 tests**: 20 Codex-hosted delegation tests, 17 Claude-hosted delegation tests, and all 5 runtime parity checks. All passed. I also submitted a cumulative Coder handoff through the new CLI and verified that it recorded `coding-complete` with the original wrapper unchanged. The commit passed `git diff --check`, and the working tree was clean.
+
+The **230/230 full-suite pass** is the implementation thread’s result. My verification used automated fixtures and did not repeat a live provider run.
