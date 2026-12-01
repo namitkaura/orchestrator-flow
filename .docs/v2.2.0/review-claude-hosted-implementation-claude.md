@@ -70,3 +70,22 @@ The delegation tests pass in this review. The implementing session reports 222 o
 - **Stopping a Claude lead while its Codex helper runs.** The lead chooses the helper's stop path, so the Orchestrator cannot use it. Stopping the lead may end or orphan the launcher, and a Codex runner has workspace-write access. Before starting a conflicting writer after such a stop, confirm no launcher or `codex app-server` process from that lead remains. One sentence in `workflow-recovery.md` would cover this.
 - **Headless wake-up for a subagent.** The test started the lead from a desktop session. Headless `claude -p` already woke the Orchestrator itself on background completion, so a subagent is likely to behave the same, but that is unverified.
 - The Planner and Coder leads use the same helper path and were not run natively. macOS and a real mid-turn model switch remain untested natively.
+
+## Follow-up review (`7ccc454`)
+
+**Status: resolved.** Two items from the remaining list above are covered: stopping a lead while its helper runs, and headless wake-up with Planner and Coder leads. No new blocking findings.
+
+- **Stop procedure.** `workflow-recovery.md` and `codex-guest.md` now say the same thing. Before stopping a lead, prefer asking it to stop its pending Codex helper through the helper's stop path. After stopping a lead, and before a conflicting writer starts, check with native process tools that no `codex_guest.py` launcher or `codex app-server` process from that lead remains, and compare the working tree with the last delivered checkpoint. No new machinery was added.
+- **Native stop check.** A background `flow-architect` started a Codex runner that would sleep 120 s and then write a marker. TaskStop on the lead ended the whole process tree within a second: the Bash wrappers, launcher, App Server, `pwsh` and the check. No marker appeared, and the tree matched the delivered branch. The launcher left no outcome line. The recovery procedure already treats a missing outcome as unfinished work, so this is consistent. This was one run on Windows, so the stop-path preference stays.
+- **Headless run.** In a real `claude -p` `/orchestrator-flow` session, the Claude Planner used a Codex explorer and the Claude Coder used six Codex runner launches. The longest launch ran 171 s, past the Bash tool's two-minute default. Both leads ended their turns while waiting and resumed on each completion notice. The Orchestrator saw the interim turn ends and recorded none of them. Exit codes came back exactly. Four checkpoints were published with their trailers, and the log validated, delivered, at `code_approved`. The test driver answered in the user's place. The Planner used the explorer only after the driver asked. That is acceptable, because helpers are the lead's choice.
+
+The delegation and parity tests pass in this review, and `git diff --check` is clean for the commit. The implementing session reports 222 of 222 for the full suite.
+
+### New observations, nonblocking
+
+- **Codex helpers load the Orchestrator Flow skill.** Both launchers start a Codex helper turn with "Act as an Orchestrator Flow runner" (or explorer). The same text is in `codex_guest.py` and in the Codex-hosted `guest_native.py`. Codex matches skills by description, so the runner read the Orchestrator's `SKILL.md` before running its checks. The Codex skill has no helper contract, so that file only gives a helper Orchestrator instructions. This time the reads were harmless. The cost is wasted time and tokens, plus a small risk that a helper follows Orchestrator steps. A cheap fix: drop the workflow name from the Codex helper prompt text in both launchers, because the prompt already holds all of the helper's rules. Claude helpers are unaffected, since they run as their own `flow-*` agents.
+- **Python 3.13 temporary directories in the runner sandbox.** A consumer's own `TemporaryDirectory` tests hit `WinError 5` in Codex's workspace-write sandbox, which is the known private-ACL issue. The runner reported these as environment errors, and the Coder switched to the project's documented interpreter. Nothing to change. It belongs in user-facing notes for Windows.
+
+### Still unverified
+
+macOS, process survival after a stop outside this Windows run, and a real mid-turn model switch. The reducer reconsideration bug remains deferred.
