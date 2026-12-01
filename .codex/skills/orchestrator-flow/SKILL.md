@@ -35,7 +35,7 @@ Ordinary Coder checkpoints require no wrapper or acknowledgement. Completion/rep
 
 ## Validation and delivery essentials
 
-Install `scripts/requirements.txt` once in the Python environment running the helpers; do not add it to consumer dependencies. Use python3 or python on Windows. Validate actual native JSON directly through stdin/in-memory functions. Orchestrator records one actual wrapper with `scripts/validate_orchestrator_artifacts.py record-handoff - --log <task_log> [--workspace <root>]`; event/state metadata and readback checks are internal. Small reporting corrections stay in the same assignment; genuine failures use bounded recovery.
+Install `scripts/requirements.txt` once in the Python environment running the helpers; do not add it to consumer dependencies. Use python3 or python on Windows. Validate actual native JSON directly through stdin/in-memory functions. For Claude guest returns, record the handoff event using [the guest procedure](references/claude-guest.md#handoff-and-stop). For native Codex returns, Orchestrator records one actual wrapper with `scripts/validate_orchestrator_artifacts.py record-handoff - --log <task_log> [--workspace <root>]`; event/state metadata and readback checks are internal. Small reporting corrections stay in the same assignment; genuine failures use bounded recovery.
 
 UTF-8 input is required. Set `$OutputEncoding = [System.Text.UTF8Encoding]::new($false)` before PowerShell pipelines carrying literal Unicode. No routine wrapper files, previous-log snapshots, scratch archive or transport-proof handoff. Temporary copies need concrete tool/recovery necessity and leave no durable debris.
 

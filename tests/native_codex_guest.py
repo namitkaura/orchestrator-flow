@@ -29,7 +29,6 @@ REVIEW_CHECKS = (
 )
 sys.path.insert(0, str(CODEX / "scripts"))
 from checkpoint_state import inspect_delivery, record_push_attempt, workflow_checkpoints
-from validate_orchestrator_artifacts import record_handoff
 from workflow_protocol import replay
 
 
@@ -158,7 +157,9 @@ class NativeFixture:
 
     def record(self, result, publish=True):
         native = result["wrapper"]
-        self.flow.log = record_handoff(self.path, native, self.repo)
+        subprocess.run([sys.executable, "-B", str(GUEST), "record", "--workspace", str(self.repo),
+                        "--log", self.flow.log["task_log_ref"]], input=json.dumps(result).encode("utf-8"), check=True)
+        self.flow.log = json.loads(self.path.read_text(encoding="utf-8"))
         state = replay(self.flow.log)
         entry = self.flow.log["history"][-1]
         returned = next(v for k, v in entry.items() if k.endswith("_wrapper"))

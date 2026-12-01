@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "scripts"))
 from codex_app_server import AppServerExitUnconfirmed
 from guest_native import claude_command, codex_helper, emit, models_differ, native_turn, signed_in
-from validate_orchestrator_artifacts import prepare_handoff, read_json
+from validate_orchestrator_artifacts import prepare_handoff, read_json, record_handoff
 from workflow_artifacts import ValidationError, require
 from workflow_protocol import replay
 
@@ -235,17 +235,34 @@ def main():
         serve(Path(log), json.loads(invocation), json.loads(routes), codex, Path(capture), Path(workspace))
         return 0
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("run",))
-    parser.add_argument("--workspace", type=Path, required=True)
-    parser.add_argument("--log", required=True)
-    parser.add_argument("--request", required=True, help="Assignment JSON file or - for stdin")
-    parser.add_argument("--stop-file", type=Path, help="Optional file that signals the launcher to stop its CLI")
-    parser.add_argument("--claude-bin")
-    parser.add_argument("--codex-bin")
-    parser.add_argument("--claude-skill", type=Path)
-    parser.add_argument("--claude-python")
+    commands = parser.add_subparsers(dest="command", required=True)
+    launch = commands.add_parser("run")
+    launch.add_argument("--workspace", type=Path, required=True)
+    launch.add_argument("--log", required=True)
+    launch.add_argument("--request", required=True, help="Assignment JSON file or - for stdin")
+    launch.add_argument("--stop-file", type=Path, help="Optional file that signals the launcher to stop its CLI")
+    launch.add_argument("--claude-bin")
+    launch.add_argument("--codex-bin")
+    launch.add_argument("--claude-skill", type=Path)
+    launch.add_argument("--claude-python")
+    record = commands.add_parser("record", help="Record one guest handoff event from UTF-8 stdin")
+    record.add_argument("--log", type=Path, required=True)
+    record.add_argument("--workspace", type=Path)
+    record.add_argument("--accept-substitution", action="store_true",
+                        help="Record the flagged review after recording the user's acceptance of the substitution")
+    args = parser.parse_args()
     try:
-        return run(parser.parse_args())
+        if args.command == "run":
+            return run(args)
+        event = read_json("-")
+        require(isinstance(event, dict) and event.get("event") == "handoff", "Expected the guest's handoff event.")
+        if event["review_model_mismatch"] and not args.accept_substitution:
+            raise ValidationError(f"review_model_mismatch: observed {event['observed']}. Keep this handoff as evidence. "
+                                  "Rerun the review on the accepted model, or record the user's acceptance of the "
+                                  "substitution and retry this handoff with --accept-substitution.")
+        record_handoff((args.workspace or Path.cwd()) / args.log, event["wrapper"], args.workspace)
+        print("RECORDED: verified native handoff; checkpoint delivery is still required")
+        return 0
     except (ValueError, KeyError, TypeError, OSError) as exc:
         emit(event="blocked", message=str(exc))
         return 1

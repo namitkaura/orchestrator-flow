@@ -24,7 +24,7 @@ Coordinate the five-role workflow defined in `workflow-protocol.md` and `assuran
 
 Resolve role capability from the feature log through actual platform controls. Supply the full target role contract and applicable shared references, the invocation trigger/role/attempt/native context, effective configuration, explicit branch/baseline, artifact paths and versions, approval bases, governing user decisions, latest relevant producer/review outputs, findings/dispositions and bounded evidence. Require the schema's JSON-only wrapper.
 
-For a resolved `claude-code` assignment, follow [the Claude guest procedure](claude-guest.md). Give the native guest the invocation and approved context. Coder owns how it finds files and runs the project's checks. Keep the command session reachable. Check the end of the launched CLI before taking conflicting Git ownership, and pass its attributable wrapper to the existing recorder after confirming delivery. Codex assignments continue through native Codex delegation.
+For a resolved `claude-code` assignment, follow [the Claude guest procedure](claude-guest.md). Give the native guest the invocation and approved context. Coder owns how it finds files and runs the project's checks. Keep the command session reachable. Check the end of the launched CLI before taking conflicting Git ownership, and record its original handoff event with `guest.py record` after confirming delivery. Codex assignments continue through native Codex delegation.
 
 Planner publishes artifacts then returns at document/approval handoffs. Coder publishes normal groups directly and returns its cumulative wrapper at assignment/repair completion, or the approved phase boundary. Validate the actual JSON return and candidate append before recording and publishing the log checkpoint. Saved files/pointers/status text do not replace required returns; recover corrected output from the owner under existing bounds. Use stdin/in-memory checks without routine temporary copies. Before taking Git for a decision/recovery update, obtain a coherent producer yield; ordinary Coder checkpoints need no acknowledgement. Preserve context across checkpoints.
 
@@ -64,7 +64,7 @@ After `code_approved`, present delivered behavior, verification evidence and cur
 
 After meaningful phases, summarize what changed, current status, outstanding findings/decisions and the next action. Explain unavailable capabilities or checks accurately. Do not send external messages or start cloud reviews merely because checkpoints are remote.
 
-Use record-handoff with the actual wrapper JSON once. It derives metadata/state, validates the candidate and checks serialization/readback internally. Never reconstruct the return, request duplicate transport inputs or create routine files. Use workflow-recovery.md for failed/uncertain delivery and bounded applicability assessments, and implementation-phases.md only for exceptional phased work.
+For a native Codex return, use record-handoff with the actual wrapper JSON once. It derives metadata/state, validates the candidate and checks serialization/readback internally. Never reconstruct the return, request duplicate transport inputs or create routine files. Use workflow-recovery.md for failed/uncertain delivery and bounded applicability assessments, and implementation-phases.md only for exceptional phased work.
 
 ## Prospective settings and return continuity
 

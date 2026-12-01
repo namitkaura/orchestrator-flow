@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1] / ".codex/skills/orchestrator-flow"
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "codex-hosted")]
 from codex_app_server import AppServer
 from guest_native import claude_command, codex_helper, helper_turn, models_differ, native_turn
-from guest import HELPERS, handback, identity, run as run_guest, serve
+from guest import HELPERS, handback, identity, main as guest_main, run as run_guest, serve
 from validate_orchestrator_artifacts import prepare_handoff, prepare_version_advance
 from workflow_artifacts import ValidationError, validate_capability
 from workflow_protocol import replay, resume_action
@@ -109,6 +109,69 @@ class VersionAndProviderTests(unittest.TestCase):
         self.assertEqual(candidate["history"][-1]["event"], "coding-updated")
         self.assertEqual(candidate["history"][-1]["details"], coord)
         self.assertIsNone(replay(candidate).inflight)
+
+
+class GuestRecordingTests(unittest.TestCase):
+    def record(self, path, event, *flags):
+        output = StringIO()
+        stdin = SimpleNamespace(buffer=BytesIO(json.dumps(event).encode("utf-8")))
+        with patch("sys.argv", ["guest.py", "record", "--log", str(path), *flags]), \
+                patch("sys.stdin", stdin), redirect_stdout(output):
+            status = guest_main()
+        return status, output.getvalue()
+
+    def test_flagged_independent_reviews_require_acceptance_before_recording(self):
+        for phase, role, key in (("spec", "Architect", "spec_review_wrapper"), ("code", "Reviewer", "review_wrapper")):
+            with self.subTest(role=role), tempfile.TemporaryDirectory() as tmp:
+                flow = Flow().finish_spec()
+                flow.log["workflow_version"] = "2.2.0"
+                flow.override("/capability/roles/" + role.lower(),
+                              {"provider": "claude-code", "model": "opus", "reasoning_effort": "high"})
+                if phase == "code":
+                    flow.review("spec")
+                    flow.authorize()
+                    flow.start_coding()
+                    flow.code_output(progress=True)
+                flow.start_review(phase)
+                wrapper = deepcopy(flow).review_output(phase)
+                event = {"event": "handoff", "wrapper": wrapper, "validated": True,
+                         "review_model_mismatch": True, "observed": ["sonnet"]}
+                path = Path(tmp) / "task_log.json"
+                before = json.dumps(flow.log).encode("utf-8")
+                path.write_bytes(before)
+                code, output = self.record(path, event)
+                result = json.loads(output)
+                self.assertEqual((code, result["event"]), (1, "blocked"))
+                self.assertIn("--accept-substitution", result["message"])
+                self.assertIn("sonnet", result["message"])
+                self.assertEqual(path.read_bytes(), before)
+
+                capability = deepcopy(flow.log["capability"])
+                capability["acknowledged_limitations"].append(f"I accept the {role} review served by sonnet.")
+                flow.override("/capability", capability)
+                flow.log["history"][-1]["details"]["user_statement"] = capability["acknowledged_limitations"][-1]
+                path.write_text(json.dumps(flow.log), encoding="utf-8")
+                self.assertEqual(self.record(path, event, "--accept-substitution")[0], 0)
+                recorded = json.loads(path.read_bytes())
+                self.assertEqual(recorded["history"][:-1], flow.log["history"])
+                self.assertEqual(recorded["history"][-1][key], wrapper)
+                self.assertEqual(recorded["status"], phase + "_approved")
+
+    def test_ordinary_guest_handoffs_use_the_existing_recorder(self):
+        flow = Flow()
+        planner = deepcopy(flow).spec_output("requirements")
+        coding = Flow().finish_spec()
+        coding.review("spec")
+        coding.authorize()
+        coding.start_coding()
+        yield_report = {"invocation": coding.context("Coder"), "summary": "Yielded at the current step.", "yielded": True}
+        for log, wrapper, key in ((flow.log, planner, "spec_change_wrapper"), (coding.log, yield_report, "details")):
+            with self.subTest(key=key), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "task_log.json"
+                path.write_text(json.dumps(log), encoding="utf-8")
+                event = {"event": "handoff", "wrapper": wrapper, "review_model_mismatch": False, "validated": True}
+                self.assertEqual(self.record(path, event)[0], 0)
+                self.assertEqual(json.loads(path.read_bytes())["history"][-1][key], wrapper)
 
 
 class NativeBoundariesTests(unittest.TestCase):
