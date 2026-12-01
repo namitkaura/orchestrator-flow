@@ -25,7 +25,7 @@ from validate_orchestrator_artifacts import prepare_handoff, prepare_version_adv
 from workflow_artifacts import ValidationError, validate_capability
 from workflow_protocol import replay, resume_action
 
-EXIT_CODE_RULE = "under PowerShell end the command with `; exit $LASTEXITCODE`"
+EXIT_CODE_RULE = "under PowerShell end the command with `; if ($?) { exit 0 } elseif ($LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 }`"
 
 
 class VersionAndProviderTests(unittest.TestCase):

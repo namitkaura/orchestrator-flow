@@ -261,8 +261,8 @@ def codex_helper(explicit, kind, settings, request, workspace, cancelled=lambda:
     context = ("Act as a read-only explorer for a lead agent. Inspect the actual sources and cite file and line evidence."
                if kind == "explorer" else
                "Act as a check runner for a lead agent. Run the lead's exact checks. Report actual exit statuses and results. "
-               "If your shell would mask a check's exit code, preserve it; under PowerShell end the command "
-               "with `; exit $LASTEXITCODE`.")
+               "If your shell would mask a check's exit code, preserve it; under PowerShell end the command with "
+               "`; if ($?) { exit 0 } elseif ($LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 }`.")
     context += (" Do not intentionally edit project files or publish. Use native tools and report any limitations. "
                 "Keep the final report concise.\n\n")
     with AppServer(binary, workspace, env, cancelled, requests) as server:

@@ -18,7 +18,7 @@ import claude_log
 import codex_guest
 from codex_app_server import AppServer
 
-EXIT_CODE_RULE = "under PowerShell end the command with `; exit $LASTEXITCODE`"
+EXIT_CODE_RULE = "under PowerShell end the command with `; if ($?) { exit 0 } elseif ($LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 }`"
 CODEX = {"provider": "codex", "model": "gpt-6-luna", "reasoning_effort": "medium"}
 
 

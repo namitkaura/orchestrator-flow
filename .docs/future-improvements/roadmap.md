@@ -20,7 +20,6 @@
 | **10** | Assurance fidelity, independent defect discovery and readiness confidence | **Agreed review direction**; contract/test design and release placement open |
 | **11** | Heterogeneous multi-provider role delegation | **Urgent candidate; investigate first**, before setting a revised release sequence |
 | **12** | Shared reducer: reconsideration treated as a catch-up | **Deferred past v2.2.0**; pre-existing bug, replay-compatibility decision open |
-| **13** | Codex exit codes on Windows outside delegation | **Deferred**; delegated Codex runners fixed in v2.2.0, leads and Codex-native helpers open |
 
 **Important boundaries:** #3's exact user-authorized Git commit acknowledgment **shipped v2.1.3**; #2's corresponding truthful native Planner/Coder/Reviewer re-entry **did not**. The agreed post-coding specification-correction gates in #9 differ by mode: **Guided** asks before Planner re-entry and reinstates affected user gates, **Delegated** automatically routes through Planner/Architect but requires **renewed user coding authorization**, **Proactive** also resumes Coder when within delegated scope. The latest agreed #10 distinguishes **thorough risk-based Standard first reviews and impacted follow-ups** from Maximum's comprehensive review on each required pass. These are planned behaviors, not changes already installed.
 
@@ -28,7 +27,7 @@
 
 ## 1. Improvement catalogue — current agreed planning direction
 
-The eleven numbered items are the **current planning direction**, not behavior already shipped. Earlier release history and observations are preserved in the [planning continuity handoff](../handoffs/orchestrator-flow-planning.md); a later explicitly approved focused proposal becomes authoritative for the improvement it covers.
+The twelve numbered items are the **current planning direction**, not behavior already shipped. Earlier release history and observations are preserved in the [planning continuity handoff](../handoffs/orchestrator-flow-planning.md); a later explicitly approved focused proposal becomes authoritative for the improvement it covers.
 
 ### 1. Human-first task-log readability
 
@@ -322,12 +321,6 @@ The user asked whether **approval gates should be a separate setting** from prob
 
 In `workflow_protocol.py`'s review-start branch, a review counts as a catch-up whenever its phase has an assurance gap and the previous status isn't the normal one, ignoring reconsideration. An accepted follow-up review after a reconsideration therefore restores `code_changes_requested`. Fixing it changes how existing logs replay, so it needs a **replay-compatibility decision** before any change to the shared reducer.
 
-### 13. Codex exit codes on Windows outside delegation
-
-**Status:** Open. Delegated Codex runner prompts preserve exit codes since v2.2.0 (`74e8b5b`).
-
-Codex runs Windows commands through `pwsh -Command`, which reports 1 for any failing native command unless the command ends with `exit $LASTEXITCODE`. A Codex lead or Codex-native helper running its own checks still reports a failing check as 1. Pass versus fail stays correct; only the specific nonzero code is lost.
-
 ## 2. Compatibility, architecture and testing considerations
 
 ### Compatibility, release name and upgrade practice
@@ -355,7 +348,7 @@ The user is the only current consumer and always uses the latest linked installa
 - The former release-named planning handoff is retired. `.docs/v2.2.0/poc-multi-provider-delegation/` contains historical feasibility evidence, separate from the cross-release backlog. Put each focused **release proposal directly under `.docs/v2.2.0/`** (no `proposals/` subfolder); once agreed, it supersedes the corresponding part of this roadmap.
 - Start a separately authorized research/proof branch named **`poc-multi-provider-delegation`** from the newly updated `main`. Begin PoC implementation only on a subsequent explicit plan/authorization; first verify real supported provider invocation, authentication and charges, role permissions, structured reports and failure/recovery. Treat PoC code as disposable and keep tests/notes honestly scoped.
 - After PoC evidence, decide whether to **promote a clean PoC branch** into the actual v2.2.0 release branch or to branch afresh from `main` and selectively transfer only validated design and work. **A successful PoC does not automatically become release code**; a failed PoC need not be merged, but useful evidence should inform this roadmap.
-- Bound release branches to agreed implementation scope, validate independently, then squash merge the release into `main` and tag it. Reassess compatibility honestly. Do not force all eleven improvements into one release; synchronize the roadmap and continuity documents as decisions and shipped functionality evolve, updating their existing sections instead of appending dated duplicates.
+- Bound release branches to agreed implementation scope, validate independently, then squash merge the release into `main` and tag it. Reassess compatibility honestly. Do not force all twelve improvements into one release; synchronize the roadmap and continuity documents as decisions and shipped functionality evolve, updating their existing sections instead of appending dated duplicates.
 
 ## 4. Related authoritative resources
 
