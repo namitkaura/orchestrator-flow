@@ -1,0 +1,52 @@
+# Review: Claude Code-Hosted Delegation to Codex (v2.2.0)
+
+This is an independent review of the Claude Code → Codex direction from the [Claude Code-hosted proposal](proposal-v2.2.0-claude-code-hosted-delegation.md). It covers commits `1f8a6a9` and `c50a40a` on `v2.2.0-heterogeneous-agent-delegation`, checked against the [shared contract](shared-heterogeneous-delegation-contract.md) and the lessons from the [Codex-hosted review](review-codex-hosted-implementation-claude.md). The evidence is in [claude-hosted-validation.md](claude-hosted-validation.md).
+
+**Status: accepted, with no blocking findings.**
+
+## What was reviewed
+
+- `.claude/skills/orchestrator-flow/scripts/codex_guest.py`, the launcher. It runs an accepted Codex lead or one Codex helper through Codex App Server and serves the lead's `helper` tool over MCP.
+- `scripts/codex_app_server.py`, the shared App Server transport. It is now byte-identical in both skills and listed in the parity test.
+- `claude_log.py record-return --guest-output`, which records the guest's actual final message from the launcher output.
+- The Claude procedure `references/codex-guest.md`, and the updated skill, Orchestrator, protocol, recovery and role contracts.
+- The matching Codex-hosted changes in `guest.py`, `guest_native.py` and `claude-guest.md`.
+
+## Findings on `1f8a6a9`, all fixed in `c50a40a`
+
+1. **A mid-turn model switch was recorded as the accepted model (medium).** The launcher marked `settings_mismatch` but exited 0. The recorder took the thread-start model, so a review served by a substituted model entered the log looking correct. Now the launcher records the model that actually served the turn and exits 1. The recorder writes its normal capability note, and the procedure says a mismatched Architect or Reviewer return cannot satisfy the gate. A unit test covers the path from the launcher output to the recorded note.
+2. **Correction turns could push a Reviewer to drop findings (low).** Correction text now says to fix the report's consistency and never drop or downgrade a finding or change a verdict just to pass validation. The same wording is in the Codex guest's correction turns, the native Claude correction instructions and the Codex-hosted handback diagnostic.
+3. **Claude helpers of a Codex lead were not checked against their accepted model (low).** They are now. An alias such as `haiku` matches any `claude-haiku-…` model, a case difference is a notice, and another model makes the helper result an error. Claude does not report effort, which the validation record states.
+4. **One refusal message covered two cases (nit).** A wrong tool name and a stopping launch now report separately.
+5. **The stop wording differed between directions.** Both procedures now stop only through the stop file. Killing the background task can leave App Server or a nested CLI running without its parent.
+6. **The validation write-up had to say who decided.** It now states that the test driver answered every question and gave every approval in place of the user, in disposable consumers. It separates transport completion from accepted role outcomes, and automated tests from native runs.
+
+## Accepted decisions
+
+- **Planner and Coder run in Codex with full access.** The user chose this. It matches the Codex-hosted direction, where Claude writer guests have unrestricted Bash. Codex's workspace-write sandbox cannot write `.git` and, on Windows, cannot run Git's shell, so it cannot publish authorized checkpoints. Authority still comes from the approved scope and explicit coding authorization.
+- **Lead threads use `on-request` approvals routed to the launcher.** The launcher accepts only calls to its own helper tool and declines and reports everything else. Helper threads keep `never`. Read-only roles stay read-only through Codex's sandbox.
+- **Read-only Codex leads run file-writing checks through their runner helper.** Tests create temporary files, which the read-only sandbox blocks. The runner is the documented path for checks.
+- **Shared transport and recording.** The transport is shared without role policy; the helper refusal policy moved to its caller. Recording reads the guest's actual return and never a copied wrapper.
+- **Stop and liveness.** The captured return is kept on stop, and `exit_unconfirmed` and `helper_stop_warning` hold back the next writer. The recovery issue from the Codex-hosted review is not reintroduced.
+- **Other native fixes.** The helper assignment is read from the log at each call. The steer path is in. Claude Code's PowerShell tool is allowed for Claude roles and helpers in both directions.
+
+## Native evidence
+
+The [validation record](claude-hosted-validation.md) describes the runs on Windows: all four Codex lead roles through the launcher, steer, yield, resume and stop controls, a real headless `/orchestrator-flow` feature through to final acceptance, and a delivered 2.1.3 Codex-hosted log resumed by a Claude Orchestrator. That last run advanced the log to 2.2.0 and continued on the Claude host with the Coder on Codex. The test driver stood in for the user in each run.
+
+Tests: the 29 delegation tests and the parity test pass in this review, and `git diff --check` is clean. The implementing session reports 222 of 222 for the full suite under the skill's Python environment.
+
+## Deferred: reconsideration status bug (pre-existing)
+
+In the shared reducer (`workflow_protocol.py`, the review-start branch), a review counts as a catch-up whenever its phase has an assurance gap and the previous status is not the normal one. The condition ignores reconsideration. A follow-up review started after the user sends a rejected review back for reconsideration is therefore treated as a catch-up, and when it is accepted the status returns to `code_changes_requested`. `main` has the same logic.
+
+A fix changes how existing logs replay. The disposable run's log, which recorded an extra review as a workaround, would no longer replay. The user has deferred this fix to a later release and kept it out of v2.2.0. The trigger is rare: a reconsideration of a review that has an assurance gap.
+
+## Residual risks and recommended checks
+
+These do not block acceptance.
+
+- **No native run of a Claude lead using a Codex helper.** Only unit tests cover it. In the Orchestrator-driven run the native Claude Architect had Codex exploration helpers but did not use one. The procedure does not say how a Claude lead should run the launcher. A foreground Bash call is subject to the Bash tool's time limit, two minutes by default, which a Codex helper turn can exceed. The procedure should tell Claude leads to run the helper request in the background and read its `helper_return`, or set a long Bash timeout. Then run it once natively.
+- **macOS** has not been run in either direction.
+- **The read-only check rule depends on the guest following its prompt.** If a read-only Codex lead still runs a check in its own sandbox, the resulting access-denied error can look like a product failure, as one Reviewer reported before the rule was added. One more sentence would help: an access-denied error from its own sandbox is an environment limit to rerun through the runner, not a finding.
+- **A descendant process that outlives a stop** remains an accepted risk in both directions.
