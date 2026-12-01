@@ -35,7 +35,8 @@ def tool(name, description, properties):
 def serve(log_path, invocation, routes, codex, capture, workspace):
     tools = [tool("handback", "Submit your actual Flow wrapper or Coder coordination details.",
                   {"wrapper": {"type": "object"}})]
-    if any(route["platform"] == "codex" for route in routes.values()):
+    offers_helper = any(route["platform"] == "codex" for route in routes.values())
+    if offers_helper:
         tools.append(tool("helper", "Delegate to an explorer or runner assigned to Codex.",
                           {"kind": {"enum": list(HELPERS)}, "request": {"type": "string"}}))
     for line in sys.stdin.buffer:
@@ -57,9 +58,12 @@ def serve(log_path, invocation, routes, codex, capture, workspace):
                 failed = False
                 if name == "handback":
                     message = handback(log_path, invocation, capture, args["wrapper"])
-                elif name == "helper":
-                    route = routes[args["kind"]]
-                    require(route["platform"] == "codex", "Use native Agent for the accepted Claude helper.")
+                elif name == "helper" and offers_helper:
+                    state = replay(read_json(log_path))
+                    route = state.assignment(state.config, HELPERS[args["kind"]])
+                    require(route["platform"] == "codex",
+                            f"Use native Agent for the current Claude helper with {json.dumps(route['assignment'])}. "
+                            "If unavailable, return the request to Orchestrator for coordination.")
                     active = capture.parent / "helper-running"
                     require(not active.exists(), "Prior Codex App Server exit is unconfirmed.")
                     active.touch()
@@ -140,7 +144,7 @@ Feature: {state.log['feature']}. Invocation: {json.dumps(invocation)}.
 Authoritative log: {log_path}. Branch and baseline: {json.dumps(state.log['branch_context'])}.
 Artifacts: {json.dumps(state.artifacts)}. Approval bases: {json.dumps(state.approvals)}.
 Active start: {json.dumps(state.entries.get(invocation['trigger_event_id'], {}).get('details', {}))}.
-Helper routes: {json.dumps(routes)}.
+Helper routes at launch: {json.dumps(routes)}. Apply any accepted helper updates the Orchestrator sends to subsequent calls.
 For a helper assigned Claude, use native Agent with the accepted model and effort and the
 appropriate flow-runner or flow-explorer agent. For a helper assigned Codex, use the
 orchestrator_flow helper tool with the actual command or bounded exploration request.

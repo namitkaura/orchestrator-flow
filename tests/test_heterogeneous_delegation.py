@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1] / ".codex/skills/orchestrator-flow"
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "codex-hosted")]
 from codex_app_server import AppServer
 from guest_native import claude_command, codex_helper, helper_turn, models_differ, native_turn
-from guest import handback, identity, run as run_guest
+from guest import HELPERS, handback, identity, run as run_guest, serve
 from validate_orchestrator_artifacts import prepare_handoff, prepare_version_advance
 from workflow_artifacts import ValidationError, validate_capability
 from workflow_protocol import replay, resume_action
@@ -112,6 +112,39 @@ class VersionAndProviderTests(unittest.TestCase):
 
 
 class NativeBoundariesTests(unittest.TestCase):
+    def test_live_helper_dispatch_follows_subsequent_accepted_overrides(self):
+        flow = Flow(exploration_helpers={"model": "initial-explorer", "reasoning_effort": "high"})
+        flow.log["workflow_version"] = "2.2.0"
+        claude = {"provider": "claude-code", "model": "haiku", "reasoning_effort": "medium"}
+        flow.override("/capability/roles/planner", claude)
+        state = replay(flow.log)
+        routes = {kind: state.assignment(state.config, category) for kind, category in HELPERS.items()}
+        revised = {"model": "new-codex-model", "reasoning_effort": "low"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            log = root / "task_log.json"
+
+            def requests():
+                for number, change in enumerate((None, revised, claude, revised), 1):
+                    if change:
+                        flow.override("/capability/roles/exploration_helpers", change)
+                    log.write_text(json.dumps(flow.log), encoding="utf-8")
+                    yield json.dumps({"id": number, "method": "tools/call", "params": {"name": "helper",
+                                      "arguments": {"kind": "explorer", "request": "Read a fixture."}}}).encode()
+
+            output = StringIO()
+            with patch("guest.sys.stdin", SimpleNamespace(buffer=requests())), redirect_stdout(output), \
+                    patch("guest.codex_helper", return_value={"turn_status": "completed", "settings_mismatch": False}) as run:
+                serve(log, identity(flow.context("Planner")), routes, "codex", root / "capture.json", root)
+            self.assertEqual([call.args[2] for call in run.call_args_list],
+                             [routes["explorer"]["assignment"], revised, revised])
+            replies = [json.loads(line)["result"] for line in output.getvalue().splitlines()]
+            self.assertEqual([reply["isError"] for reply in replies], [False, False, True, False])
+            redirect = replies[2]["content"][0]["text"]
+            self.assertIn("native Agent", redirect)
+            self.assertIn("haiku", redirect)
+            self.assertIn("Orchestrator", redirect)
+
     def test_actual_handback_is_captured_even_when_validation_needs_correction(self):
         flow = Flow()
         previous = deepcopy(flow.log)
@@ -295,6 +328,27 @@ class NativeBoundariesTests(unittest.TestCase):
                 self.assertEqual(result["command_event_count"], 0)
                 self.assertEqual(result["commands"], [])
                 self.assertEqual("fixture turn failed" in result["notices"], status == "failed")
+
+    def test_helper_warnings_follow_native_scope_and_evidence_stays_turn_scoped(self):
+        server = self.app_server(Path.cwd(), [
+            {"method": "warning", "params": {"message": "server-wide"}},
+            {"id": 1, "result": {"turn": {"id": "turn", "status": "inProgress"}}},
+            {"method": "warning", "params": {"threadId": None, "message": "also server-wide"}},
+            {"method": "warning", "params": {"threadId": "thread", "message": "this thread"}},
+            {"method": "guardianWarning", "params": {"threadId": "thread", "message": "guardian for this thread"}},
+            {"method": "warning", "params": {"threadId": "other", "message": "foreign warning"}},
+            {"method": "guardianWarning", "params": {"threadId": "other", "message": "foreign guardian"}},
+            self.item("other-turn", {"type": "commandExecution", "command": "foreign", "status": "completed"}),
+            self.item("other-turn", {"type": "agentMessage", "phase": "final_answer", "text": "foreign answer"}),
+            {"method": "turn/completed", "params": {"threadId": "other", "turn": {"id": "turn", "status": "failed"}}},
+            {"method": "turn/completed", "params": {"threadId": "thread", "turn": {"id": "other-turn", "status": "failed"}}},
+            {"method": "turn/completed", "params": {"threadId": "thread", "turn": {"id": "turn", "status": "completed"}}},
+        ])
+        result = helper_turn(server, {"thread": {"id": "thread"}}, "Inspect.")
+        self.assertEqual(result["notices"], ["server-wide", "also server-wide", "this thread", "guardian for this thread"])
+        self.assertEqual(result["commands"], [])
+        self.assertEqual(result["report"], "")
+        self.assertEqual(result["turn_status"], "completed")
 
     def test_cancelled_app_server_is_reaped(self):
         cancel = Event()

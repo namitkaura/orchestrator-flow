@@ -20,6 +20,8 @@ The guest uses Claude's native Agent tool for Claude helpers, including the Revi
 
 The helper reports effective model and effort as observed. Case and spacing differences or an omitted effort echo are noted. A substantive mismatch at thread start blocks the turn. If the server reports a different model during the turn, the helper returns the captured evidence with `settings_mismatch`, and that result cannot satisfy the accepted assignment.
 
+When an accepted override changes a helper assignment, tell the continuing lead the affected category, provider, model and effort at the next coherent boundary. Apply the update to subsequent helper work. The Codex helper tool resolves each dispatch from the authoritative log. For a Claude assignment, use native Agent with the revised settings. If the launch-time tool permissions cannot support the revised route, the Orchestrator coordinates the accepted helper and returns its evidence to the same lead.
+
 ## Handoff and stop
 
 The `handback` tool captures the actual wrapper or Coder coordination report and gives validation diagnostics in the turn. A matching submission can be captured even if invalid, the CLI exits abnormally, or checkpoint delivery is uncertain. Treat capture, workflow validation and Git delivery as distinct results. After an applicable validated handback and confirmed delivery, pass the exact `handoff.wrapper` to `validate_orchestrator_artifacts.py record-handoff - --log <log> --workspace <consumer-root>`. Use existing recovery for undelivered work. A provider status or prose response alone supplies no lead handback.

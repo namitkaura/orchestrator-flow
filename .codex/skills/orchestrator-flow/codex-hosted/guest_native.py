@@ -240,7 +240,13 @@ def helper_turn(server, thread, prompt):
         turn_id = turn["turn"]["id"]
         for message in chain(early, server.messages()):
             method, params = message.get("method"), message.get("params", {})
-            if params.get("threadId") != thread_id or params.get("turnId", params.get("turn", {}).get("id")) != turn_id:
+            if method in {"warning", "guardianWarning"}:
+                target = params.get("threadId")
+                if (target == thread_id or (method == "warning" and target is None)) and len(notices) < 5:
+                    notices.append(clip(params["message"], 300))
+                continue
+            target_turn = params.get("turn", {}).get("id") if method == "turn/completed" else params.get("turnId")
+            if params.get("threadId") != thread_id or target_turn != turn_id:
                 continue
             if method == "turn/completed":
                 status = params["turn"]["status"]
@@ -263,7 +269,7 @@ def helper_turn(server, thread, prompt):
             elif method == "model/rerouted":
                 if not same_setting(thread["model"], params["toModel"]):
                     rerouted_model = clip(params["toModel"], 120)
-            elif method in {"error", "warning", "guardianWarning"} and len(notices) < 5:
+            elif method == "error" and len(notices) < 5:
                 notices.append(clip(params.get("message") or (params.get("error") or {}).get("message", method), 300))
     except InterruptedError as exc:
         status = "interrupted"
