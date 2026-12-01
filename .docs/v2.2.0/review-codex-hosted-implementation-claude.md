@@ -610,3 +610,21 @@ The launcher now keeps the variable only when the helper is the program named in
 - **Warnings are forwarded.** `helper_turn()` handles `warning` and `guardianWarning` before the thread-and-turn filter: server-wide warnings and warnings for this thread are kept, and warnings for other threads are dropped. Command evidence, final answers and completion still need the exact thread and turn.
 
 The delegation tests (35, including the new override and warning regressions) and the parity test pass in this review, and `git diff --check` is clean. The Claude-hosted session reports 228 of 228 for the full suite on top of this commit.
+
+## Follow-up review: consistency alignment (`95a02cf`)
+
+**Status: accepted.** The user asked for both directions to behave the same way. This commit makes the Codex host enforce the review-substitution rule the way the Claude host does, and clarifies when a helper change takes effect for a native Claude helper.
+
+- **Recording a guest's return.** `guest.py record` replaces the old step of passing `handoff.wrapper` to `record-handoff`. It reads the complete `handoff` event from stdin.
+  - An Architect or Reviewer event flagged `review_model_mismatch` is refused before the log is touched, unless `--accept-substitution` is passed.
+  - Otherwise it gives the original wrapper, unchanged, to the shared `record_handoff`.
+  - The user's acceptance uses the same `/capability` override and `acknowledged_limitations` mechanism as the Claude host, and the flag carries no authority.
+  - There is still one recording step, with no new wrapper format, schema field, event type or file.
+  - Native Codex returns keep `record-handoff`.
+  - `SKILL.md`, `orchestrator.md`, `workflow-protocol.md`, `workflow-recovery.md` and `claude-guest.md` all point Claude guest returns at the new command.
+- **Helper change timing.** If an accepted helper change must govern the very next native Claude helper, the Orchestrator sends it before that helper starts, or arranges a coherent yield to do so. Helpers already running can finish. This is instruction only.
+- **Tests.** The new regressions check: a byte-identical log after refusal for both review roles; the exact wrapper preserved after acceptance; and ordinary Planner and Coder recording. The delegation tests (37) and parity tests pass in this review, and `git diff --check` is clean. The implementing session reports 230 of 230 for the full suite.
+
+Nit, no action: the `record` subcommand reads `event["review_model_mismatch"]` directly. A handoff event from before this release would fail with a key error, which the launcher's error handler reports, instead of being treated as unflagged. This release's launcher always emits the field, so it has no practical effect.
+
+Both directions now refuse a review that ran on a different model, and both record the user's acceptance the same way. A Claude-native reviewer (not a guest) still gets only the capability note, as in v2.1.x.
