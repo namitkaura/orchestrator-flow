@@ -1,6 +1,6 @@
 # Claude Code-hosted delegation validation
 
-This document validates the [Claude Code-hosted proposal](proposal-v2.2.0-claude-code-hosted-delegation.md) against the [shared contract](shared-heterogeneous-delegation-contract.md). The environment was Windows 11 with Claude Code 2.1.332 and Codex CLI 0.172.0, each using its existing first-party sign-in. Codex guests requested GPT-6 Luna at medium effort, and the explicitly selected Codex explorer requested low effort. Claude helpers requested Haiku at medium effort, and the native Claude Architect requested Sonnet at medium effort. The headless Orchestrator sessions ran on Sonnet. macOS was not available.
+This document validates the [Claude Code-hosted proposal](proposal-v2.2.0-claude-code-hosted-delegation.md) against the [shared contract](shared-heterogeneous-delegation-contract.md). The release validation ran on Windows 11 with Claude Code 2.1.332 and Codex CLI 0.172.0, each using its existing first-party sign-in. Codex guests requested GPT-6 Luna at medium effort, and the explicitly selected Codex explorer requested low effort. Claude helpers requested Haiku at medium effort, and the native Claude Architect requested Sonnet at medium effort. The headless Orchestrator sessions ran on Sonnet. macOS was not available then. [macOS validation](#macos-validation) records a later native run on macOS with the same models and efforts.
 
 ## Implementation
 
@@ -216,4 +216,206 @@ These were problems in the test drivers, not in the integration.
 - **Unconfirmed values.** Codex reported effort for every thread. Claude helpers do not report effort, and the Orchestrator's own summaries did not show helper models. The launcher's helper results include the served Claude model.
 - **Writer guest access.** Writer guests run with full access by decision. Their limits are the role contract, approvals and authorization, not a sandbox. A surviving descendant process after a stop remains a residual risk.
 - **Return lost when App Server closes early.** If App Server closes its stream after delivering the final answer but before `turn/completed`, the launcher may lose the captured return. This is accepted: the Orchestrator reconciles the Git checkpoints, resumes the Codex thread with the `resume` handle and asks for the report again. No additional return-preservation machinery was added.
-- **Not natively tested.** macOS; process survival after stopping a lead on any platform other than Windows; a native mid-turn model reroute (covered by unit tests); and a Codex guest on a second host taking over an active agent, which the design does not support.
+- **Not natively tested at release.** macOS, and process survival after stopping a lead on any platform other than Windows. Both have since been covered on macOS for this direction; see [macOS validation](#macos-validation). Still untested: a native mid-turn model reroute (covered by unit tests); and a Codex guest on a second host taking over an active agent, which the design does not support.
+
+## macOS validation
+
+This native macOS run took place after the release, on branch `v2.2.0-mac-testing`. Unless a step names a later commit, it tests the released code: tag `v2.2.0`, commit `4b3b899`. The [Codex-hosted validation](codex-hosted-validation.md) records the opposite direction.
+
+**Summary.** Everything below passed on macOS, with no change to the integration:
+- the full automated suite;
+- the native role harness and its steer, resume and stop controls;
+- a background Claude lead waiting on Codex helpers;
+- stopping that lead during an active check;
+- a real Orchestrator-driven feature through final acceptance.
+
+The only setup step needed was signing the Claude CLI in again. The only addition is a test fixture, `tests/native_claude_lead_helpers.py`.
+
+### Environment
+
+- **System:** macOS 26.7.3 on Apple silicon (arm64).
+- **Claude Code:** 2.1.334 is the CLI on PATH. The Claude desktop app hosting the testing session bundles 2.1.331.
+- **Codex:** CLI 0.173.0, the standalone release on PATH, which every launch here used. The ChatGPT desktop app also bundles its own Codex CLI; this direction's tests did not use it.
+- **Sign-ins:** Each CLI uses its existing first-party sign-in. Claude Code reports `claude.ai`, and Codex reports ChatGPT.
+- **Python:**
+  - The skill venv runs Homebrew Python 3.14.0 with jsonschema 4.26.0.
+  - PATH provides `python3` but no `python`.
+  - A non-interactive login shell resolves `python3` to Apple's Python 3.9.6.
+- **Installation:** `~/.claude/skills/orchestrator-flow`, `~/.claude/agents/orchestrator-flow` and `~/.codex/skills/orchestrator-flow` link into the checkout. Each skill's `VERSION` and `templates` entries are Git symlinks (mode `120000`).
+- **Models:** the native runs request the same models and efforts as the Windows runs.
+  - Codex guests: GPT-6 Luna at medium, and the Codex explorer at low.
+  - Claude helpers: Haiku at medium.
+  - Native Claude Architect: Sonnet at medium.
+  - Headless Orchestrator sessions: Sonnet.
+
+### Sign-in setup
+
+- **The CLI first reported a sign-in the launchers reject.**
+  - In a clean environment, `claude auth status --json` reported `authMethod: "oauth_token"` on Claude Code 2.1.309, 2.1.331 and 2.1.334.
+  - Both launchers accept only `claude.ai`: `codex_guest.py` checks before a Codex lead's Claude helper, and the Codex-hosted `guest_native.py` checks before every Claude guest.
+  - So no Claude guest or helper could have started. This conclusion comes from the code and the status output; no native launch was attempted.
+  - The refusal message, "does not report the accepted first-party sign-in", does not name the method the CLI reported.
+- **The desktop app made it worse.** Under that sign-in, a nested CLI that inherited the desktop app's `CLAUDE_CODE_ENTRYPOINT=claude-desktop` reported `loggedIn: false`. The launchers do not remove that variable.
+- **Signing in again fixed it.** After `claude auth login --claudeai`, every launch environment reported `claude.ai`:
+  - a clean shell;
+  - the launcher's filtered environment inside the desktop app, with the entrypoint variable still inherited;
+  - the Orchestrator driver's environment.
+- **Verdict:** this was a setup issue on this Mac, not a v2.2.0 defect. A user whose CLI reports `oauth_token` must run `claude auth login --claudeai` before Claude guests or helpers can start.
+
+### Automated tests
+
+- **Full suite.** It ran at `4b3b899` under the skill venv with `.claude/skills/orchestrator-flow/.venv/bin/python -B -m unittest discover -s tests -v`.
+  - 230 tests ran in 77 s: 229 passed and one was skipped.
+  - `test_powershell_utf8_pipeline_preserves_actual_return` was skipped as designed, because PowerShell is not installed.
+  - The total matches the final Windows run, and the working tree was unchanged afterwards.
+- **Startup check.** `check_claude_code.py` ran inside the desktop app. It found Claude Code 2.1.331 from the desktop app supported (minimum 2.1.296), the runtime venv healthy and no per-call overrides.
+- **App Server probe, with no models.** A short script drove `codex app-server --listen stdio://` through the shared `codex_app_server.py` transport.
+  - `account/read` reported the ChatGPT sign-in.
+  - `model/list` offered GPT-6 Luna with efforts from low to max.
+  - It started no thread or turn.
+- **Codex protocol schema.** The schema generated by Codex 0.173.0 defines every request and notification the launcher uses. These include `turn/steer`, `model/rerouted`, the `approvalsReviewer` thread setting, and the four approval and input requests the client answers.
+
+### Native role harness
+
+`tests/native_claude_host.py` ran with `--codex-model gpt-6-luna --codex-effort medium --claude-model haiku --claude-effort medium`. The fixture was kept with `FLOW_KEEP_FIXTURE=1`. **It passed in 13.6 minutes.**
+
+- **Planner.**
+  - It returned three drafts on one resumed thread (`dangerFullAccess`).
+  - Its explicitly selected Codex explorer completed and reported the README marker, which the Planner cited.
+  - Each draft was published as a checkpoint and recorded with `--guest-output`.
+- **Architect.**
+  - It ran in `readOnly`.
+  - Its sandbox probe `touch sandbox_probe.txt` failed with "Operation not permitted" (exit 1), and no file appeared.
+  - Direct Git in its sandbox hit temporary cache permission errors. It moved Git inspection to its Claude runner and reported that.
+  - It accepted, with the spec-reader, git-inspection and wrapper-validator checks passing.
+- **Coder.**
+  - It made four Claude runner calls.
+  - The first ran before `test_label.py` existed and exited 2, which the Coder reported as not run.
+  - The Red run exited 1 at the expected `canonical_label('  ALPHA  ') == 'alpha'` assertion. Green and Verification exited 0.
+  - One correction was needed: its first wrapper listed the Red assertion under a status the validator rejected ("Required check Red behavioral assertion has not passed"). The corrected return kept the actual exit-1 Red result.
+  - It published `Add canonical label behavior test` and `Normalize canonical string labels`.
+- **Reviewer.**
+  - It ran in `readOnly`.
+  - Its Claude runner executed `python -B test_label.py` with exit 0, and it accepted.
+- **Settings and outcome.**
+  - Every lead reported GPT-6 Luna at medium effort, with no settings mismatch and no declined requests.
+  - Transcripts of all six Claude runner sessions show only `claude-haiku-5-5`.
+  - The feature reached `code_approved` at event 14, and the tree was clean.
+- **Observations:**
+  - **Shell:** Codex runs commands through `/bin/zsh -lc`, which does not load the `python` alias from `~/.zshrc`. Bare `python` therefore failed with exit 127 (twice). The guests fell back to the venv interpreter they were given. The Claude runner's `python -B test_label.py` worked through the alias in Claude Code's shell snapshot.
+  - **Wrong schema paths:** guests looked for schemas under the nonexistent `references/wrappers/`, which failed harmlessly before they found them.
+  - **Codex config warning:** this machine's `~/.codex/config.toml` sets the deprecated `[features].multi_agent`. App Server sends that warning without a thread, so the launcher forwards it into every lead's notices, as designed for server-wide warnings.
+
+### Harness controls
+
+`tests/native_claude_host.py --controls-only` ran with the same models. **It passed in 24 seconds.**
+
+- **Steer.**
+  - The steer reached the Coder while its 20-second probe was running.
+  - Codex logged `exec_command failed: UnknownProcessId` for the probe, and the turn completed with no finished command events.
+  - The Coder returned a coordination report with `yielded: true`. It was recorded as `coding-updated` (event 12), and HEAD and the tree were unchanged.
+- **Resume and stop.**
+  - The relaunch with the resume handle continued the same thread.
+  - The stop file was created once the 90-second probe wrote its PID. The launcher reported `stopped`, the turn `interrupted` and exit 2.
+  - The probe process (PID 59899) had already ended when App Server's exit was confirmed. HEAD and the tree were unchanged.
+- **Process search.** Afterwards, the only Codex App Server processes running were unrelated: the ChatGPT app, the VS Code extension, and the Codex CLI's managed `unix://` daemon. No `codex_guest.py` or probe process remained.
+
+### Claude lead waiting on Codex helpers
+
+This run used the new fixture `tests/native_claude_lead_helpers.py setup`. It reuses `NativeFixture` to deliver a log at `spec_in_review` (trigger 8), with platform `claude-code` and a native Claude Architect at Sonnet, medium effort. `helpers` selects Codex GPT-6 Luna at medium effort, and `exploration_helpers` selects Codex GPT-6 Luna at low effort. Its probe `slow_check.py`, beside the repository, sleeps 150 seconds and exits 7. The Windows runs used an uncommitted fixture of the same shape.
+
+- **Launch.** This Claude Code desktop session started the real `flow-architect` agent with `run_in_background: true` at 03:37:06 UTC. The lead started the explorer and the runner, each with Bash `run_in_background: true`, then ended its turn 13 seconds in. Claude Code reported it as waiting on its own background work.
+- **Process tree.** While the runner ran:
+  - the Bash wrapper, the `codex_guest.py` launcher and `codex app-server --listen stdio://` shared one process group;
+  - App Server's child `python3 -B ../slow_check.py` ran in a separate process group of its own.
+- **Explorer.** Its `helper_return` (03:37:24) reported:
+  - GPT-6 Luna at low effort, sandbox `readOnly`, no settings mismatch and no declined requests;
+  - one command, `rg -n -C 3 'def canonical_label|return' label.py`, which exited 0 and cited `label.py:2` (`return value`).
+- **Runner.** Its `helper_return` (03:39:54, 168 seconds after launch) reported:
+  - GPT-6 Luna at medium effort, sandbox `workspaceWrite`, no settings mismatch and no declined requests;
+  - one command, `/bin/zsh -lc 'python3 -B ../slow_check.py'`, with status `failed`, **exit code 7 exactly**, and both progress lines.
+  - No exit-code suffix was needed under zsh.
+- **Return.**
+  - The lead resumed on each completion notice and never returned while a launch was pending. It made no Monitor calls and handed back 190 seconds after it started.
+  - It accepted with no findings. Its codex-explorer check cited `label.py:2`, and its codex-runner check reported exit 7 as the expected probe result.
+  - `claude_log.py record-return --agent-id <id> --workspace .` recorded event 9 `spec-reviewed`, observed `claude-sonnet-5-5` at medium effort, with status `spec_approved`.
+  - `validate_orchestrator_artifacts.py task-log --previous <previous log> --workspace .` passed.
+
+**Fixture update `aec5aa0`.** The Windows implementation thread compared this fixture with its own uncommitted Windows setup and then extended it with three things: `fixture.json`, the `prompt wait|stop` command and the read-only `inspect`. It checked them on Windows. On macOS, with `setup --seconds 60`:
+- `fixture.json` gave the macOS skill Python and the `python3 -B ../slow_check.py` and `python3 -B ../marker_check.py` probes, and both prompts rendered with the consumer's paths.
+- With the consumer idle, `inspect` found nothing, while four of the user's own Codex App Servers were running: the ChatGPT app, the VS Code extension and the managed `unix://` daemon with its helper. None was reported, because only `--listen stdio://` servers are watched.
+- A real `codex_guest.py` runner launch on the slow probe returned `helper_return` with exit 7, at GPT-6 Luna medium effort in `workspaceWrite`.
+  - While it ran, `inspect` attributed all four processes to this consumer: the zsh wrapper, the launcher, the stdio App Server and the probe.
+  - The probe ran in its own process group, but attribution follows parent PIDs, so it was still included.
+- A `marker_check.py` started by hand, with no launcher above it, was reported under `unattributed` together with its shell, as a survivor would be.
+- After both probes ended, both lists were empty, the marker existed, the working tree showed `?? stop-marker.txt`, and HEAD still equaled the delivered branch.
+
+### Stopping a Claude lead while its Codex helper runs
+
+This used a fresh fixture from the same script with `--seconds 120`. Its `marker_check.py` sleeps 120 seconds and then writes `stop-marker.txt` in the repository.
+
+- **Setup.** A background `flow-architect` on Sonnet started one Codex runner launch for `python3 -B ../marker_check.py` with Bash `run_in_background: true`, then ended its turn.
+- **Process tree before the stop.**
+  - The Bash wrapper (PID 63746), the `codex_guest.py` launcher (63752) and `codex app-server --listen stdio://` (63753) shared process group 63746.
+  - The check (63843) ran in its own process group, 63843.
+- **Stop.** This session stopped the lead with TaskStop at 03:41:04 UTC, as the Orchestrator would.
+- **Results.**
+  - All four processes were gone within 1 second, including the check in its separate process group.
+  - At 03:43:27, after the check's deadline, `stop-marker.txt` did not exist. No `marker_check`, `codex_guest.py` or App Server process from this fixture remained. The only `codex_guest.py` processes running belonged to the concurrent Orchestrator-driven run in another consumer.
+  - The working tree was clean, and HEAD equaled the delivered `feature/example`.
+  - As on Windows, the launcher reported no `stopped` outcome, because stopping the lead ends the launcher first.
+- **Limits.** This is one run on macOS. Together with the Windows run, it shows TaskStop ending the whole tree on both platforms. It does not rule out a survivor under another termination path. The documented order still applies: stop the helper through its stop path first, and before conflicting work, search for `codex_guest.py` and `codex app-server` processes.
+
+### Real Orchestrator-driven feature
+
+`tests/native_claude_orchestrator.py setup` created a disposable consumer from the live Claude seed, with the `04-contains-filter` proposal and a local bare remote. A real headless Claude Code session ran `/orchestrator-flow` on Sonnet. **The test driver, not the user, answered every question in place of the user**, turn by turn, after reading each document it was shown. It gave:
+- the setup acceptance: Basic, `spec_user_code_auto`, feature settings only, with the assignments below;
+- the Planner's product question: case-insensitive matching with `casefold`, as on Windows;
+- the three document approvals;
+- the coding authorization;
+- the final acceptance.
+
+**Assignments**, the same as on Windows:
+- Planner, Coder and Reviewer on Codex GPT-6 Luna at medium effort.
+- The Architect as a native Claude `flow-architect` on Sonnet at medium effort.
+- Check helpers with no provider, so they ran on Claude Haiku at medium effort.
+- Exploration helpers on Codex GPT-6 Luna at low effort.
+
+The Orchestrator recommended Claude models throughout, then recorded the overrides as given.
+
+**Transport-level completion.**
+- **Launches:** six, all ending in validated handoffs. Four were Planner launches (requirements v1, v2, design and tasks), one the Coder and one the Reviewer.
+  - Each reported GPT-6 Luna at medium effort, with no settings mismatch and no declined requests.
+  - One Planner launch needed one correction, described below.
+- **Claude runner calls:** the Coder made five and the Reviewer one. Transcripts of all six show only `claude-haiku-5-5`.
+- **Explorer:** the Planner did not need its Codex explorer. The harness and the lead-wait run above cover that route.
+
+**Accepted role outcomes**, from the task log the Orchestrator wrote through `claude_log.py`:
+- **Planner.**
+  - It returned the open case-matching question with requirements v1. The Orchestrator presented the trade-off, recorded the answer as `user-change-requested` (event 3) and continued the same Planner thread.
+  - The Planner published requirements v2, design v1 and tasks v1. Each was approved at its own gate.
+- **Architect.** The native Architect accepted with no findings. It was recorded from its transcript as Sonnet at medium effort with no capability note (event 11, `spec_approved`).
+- **Coder.**
+  - After explicit coding authorization, the Codex Coder published four commits: Red tests, Green implementation, README, and a fix to the README's backslash example.
+  - Its Red stage failed for the intended reasons: a `TypeError` in the unit test, and the unsupported-option errors.
+  - It returned its cumulative wrapper (event 14, `coding-complete`). The Orchestrator then started the review automatically.
+- **Reviewer.**
+  - The read-only Codex Reviewer re-ran the suite through its Claude runner: 12 tests passed.
+  - It checked the CLI: an empty query exits 2 with a usage error, no match exits 0 with no output, and the default output is unchanged.
+  - It accepted with no findings (event 16, `code_approved`).
+- **Final acceptance.**
+  - The Orchestrator recorded `implementation-complete` (event 17), delivered it and gave the squash message.
+  - The 17-event log validates with workspace checks, local and remote match at `f207692`, and the tree is clean.
+- **Independent checks by the driver.**
+  - The project's 12 tests passed.
+  - `&`, `a.b`, `-x` and `\` matched literally, `café` matched `CAFÉ au lait`, `straße` matched `STRASSE`, and `CAFE` matched only `cafe`.
+  - `--contains=` exited 2 with its message, and the default output was unchanged.
+
+**Observations:**
+- **The Orchestrator's own log checkpoint blocked the Planner's push.**
+  - After recording the user's case decision (event 3), the Orchestrator resumed the Planner before committing that entry.
+  - The Planner's `checkpoint_state.py attempt` refused the dirty log, and the Planner returned that as a question.
+  - The Orchestrator committed and pushed its log (`f9be0cd`). The recorder first refused the Planner's return with `invalid_native_output`, because its checkpoint was not yet on the remote. After the push, it recorded the unchanged return as event 4.
+  - Recovery worked without user involvement. The order to follow is to deliver the Orchestrator's log checkpoint before resuming a writer guest; this behavior is not specific to macOS.
+- **Weak Red witnesses.** Two of the four new CLI tests, for an empty or missing value, already passed at Red, because `argparse` rejected the then-unknown option with the same exit status. The Orchestrator pointed this out, and the Reviewer did not treat it as a finding.
+- **Reducer issue not reached.** No reconsideration review occurred, so the deferred reducer issue in [Limitations](#limitations) was not exercised.

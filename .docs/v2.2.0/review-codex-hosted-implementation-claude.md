@@ -628,3 +628,18 @@ The delegation tests (35, including the new override and warning regressions) an
 Nit, no action: the `record` subcommand reads `event["review_model_mismatch"]` directly. A handoff event from before this release would fail with a key error, which the launcher's error handler reports, instead of being treated as unflagged. This release's launcher always emits the field, so it has no practical effect.
 
 Both directions now refuse a review that ran on a different model, and both record the user's acceptance the same way. A Claude-native reviewer (not a guest) still gets only the capability note, as in v2.1.x.
+
+## Follow-up: post-release macOS validation
+
+**Status: resolved.** This review's earlier recommendation was to run one real Codex-Orchestrator-driven feature on Windows and once on macOS. That run is now done on macOS, against the released integration at tag `v2.2.0` with no integration code changed. The evidence is in the [Codex-hosted macOS validation](codex-hosted-validation.md#macos-validation).
+
+- **Real feature.** A Codex Orchestrator drove a multi-file feature through final acceptance at event 34. All four leads were Claude guests, and Codex helpers ran a 210-second check. The final log validates with `--workspace`, and the local and bare-remote refs match.
+- **Native stop.** Stopping a Claude Coder guest during an active Bash check ended Claude and the check, which ran in its own process group, with no survivors. That run had no nested App Server, so the Claude-hosted macOS stop covers that shape instead.
+- **Sandboxed launch.** Inside the Codex sandbox, `claude` reported `oauth_token` instead of the first-party sign-in, so `guest.py` ended `blocked` in under a second. The identical command passed after approval to run outside the sandbox, as on Windows Desktop. `claude-guest.md` now says this for both platforms.
+- **Read-only `.git`.** The sandbox kept `.git` read-only, so each Git write in the consumer needed its own approval. This is ordinary Codex sandbox behavior, not a launcher defect.
+- **Helper CLI selection.** The Orchestrator first passed the desktop-bundled alpha CLI from `CODEX_APP_RUNTIME_CLI_PATH` as `--codex-bin`. The launcher itself defaults to `codex` on PATH, so the Orchestrator made this choice, not the launcher. `claude-guest.md` now says to pass that runtime only when it is the intended helper CLI.
+- **Missed handback, recovered.** One Planner turn printed its wrapper as final text instead of calling the handback tool. The launcher refused it, and a short same-session resume recorded the unchanged wrapper. This is the documented recovery path.
+
+### Harness note, nonblocking
+
+The full native harness requires the Architect to return `accepted: "true"`. Because Planner writes the reviewed spec fresh on each run, a correct conditional verdict fails the harness, as it did here over a Red step that expected a bare `assert` to print the received value. `--from-authorized-spec` covered the later roles. Relaxing the assertion to accept any validated verdict is a possible test-only change, but it is not needed for the release.

@@ -2,6 +2,8 @@
 
 **Status: accepted for release.** This document preserves the initial review and follow-up for the Claude Code host. The release dispositions and verification results cover both directions. [Companion Codex-hosted review](review-codex-hosted-implementation-astra.md)
 
+**Post-release evidence note (December 2, 2026; editorial cross-reference, not a new Astra review):** Subsequent native macOS testing exercised both delegation directions through real Orchestrator-driven final acceptance and active-check cancellation, without changing the released integration code. See the [Codex-hosted macOS validation](codex-hosted-validation.md#macos-validation) and [Claude-hosted macOS validation](claude-hosted-validation.md#macos-validation), and the corresponding [Codex-hosted](review-codex-hosted-implementation-claude.md#follow-up-post-release-macos-validation) and [Claude-hosted](review-claude-hosted-implementation-claude.md#follow-up-post-release-macos-validation) Claude review follow-ups. The observations below describe the evidence available when Astra reviewed the implementation. Native mid-turn model rerouting remains unverified, cancellation is best-effort, and the reducer defect remains deferred.
+
 ## Initial review (`7bf07c9`)
 
 **Disposition: Accepted subject to two narrow corrections.** A Claude host can record approval from an unaccepted review model, and a Codex host can dispatch a helper using settings the user has already changed. I would correct both before release. I also found two nonblocking defects in warning delivery and interrupted-return recovery.

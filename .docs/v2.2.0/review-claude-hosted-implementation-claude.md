@@ -134,3 +134,16 @@ The delegation tests (35), parity (5) and Claude runtime (25) tests pass in this
 ### Remaining, nonblocking
 
 - **Only Codex guest returns are refused.** A Claude-native Architect or Reviewer whose transcript shows a different model still gets only the capability note, as in v2.1.x. The Codex-hosted launcher flags `review_model_mismatch` and leaves the hold to the Codex Orchestrator's procedure (`claude-guest.md`). That is acceptable there because the Codex Orchestrator records the wrapper as a separate, deliberate step, and its procedure has no contradictory instruction.
+
+## Follow-up: post-release macOS validation
+
+**Status: resolved.** Both directions were tested natively on macOS after release on `v2.2.0-mac-testing`, against the released integration at tag `v2.2.0`. No integration code changed. The evidence is in the macOS sections of the [Claude-hosted](claude-hosted-validation.md#macos-validation) and [Codex-hosted](codex-hosted-validation.md#macos-validation) validation records.
+
+- **macOS, closed.** In this direction the full suite, the native role harness and its controls passed. A real Claude Orchestrator then drove a multi-file feature through final acceptance with Codex Planner, Coder and Reviewer guests and a native Claude Architect. The Codex-hosted direction also passed, including its own real feature through final acceptance.
+- **Process survival after a stop, closed for macOS.** Stopping a background Claude lead while its Codex runner helper ran a check in its own process group removed the launcher, the App Server and the check within one second. The check never wrote its marker. The Codex-hosted stop ended a guest's Bash check in its own process group with no survivors. A surviving descendant stays an accepted risk on other platforms and in other process shapes.
+- **Background-lead waits.** On macOS a lead that started its Codex helpers with `run_in_background` ended its turn, woke on each completion and used the real results, including a runner's exit 7.
+- **Fixture.** `tests/native_claude_lead_helpers.py` now holds the lead-wait and lead-stop tests, with their prompts and a read-only `inspect` command. The Windows thread added those commands, and they were checked on macOS.
+
+### Still open
+
+A real mid-turn model switch is still untested on any platform. The reducer bug stays deferred under roadmap #12.
