@@ -2,7 +2,11 @@
 
 ## Problem Statement
 
-Orchestrator Flow v2.2.0 already provides deliberate, independently reviewed planning and implementation, three assurance levels, resumable feature history, and bidirectional native delegation between Codex and Claude Code. It is a functioning workflow, not a broken system requiring a redesign. This release addresses the consistency and substance of the engineering judgment exercised by its existing agents, following roadmap improvements [#5, #6 and #10](../future-improvements/roadmap.md#0-current-priorities-and-status).
+Orchestrator Flow v2.2.0 already provides deliberate, independently reviewed planning and implementation, three assurance levels, resumable feature history, and bidirectional native delegation between Codex and Claude Code. It is a functioning workflow, not a broken system requiring a redesign. This release addresses the consistency and substance of the engineering judgment exercised by its existing agents.
+
+The principal problems are that formally complete specifications can leave consequential decisions unresolved or important obligations unaccounted for; the boundary between Planner-owned design decisions and Coder-owned implementation choices is not enforced consistently enough; and independent reviews can cover the relevant deliverable without sufficiently challenging whether the integrated system achieves the user's actual objective. These shortcomings can cause unnecessary clarification and rework during implementation, allow consequential defects to escape review, and lead to readiness conclusions that exceed the available evidence.
+
+The goals of v2.3.0 are to improve specification and task readiness, clarify and enforce consequential decision ownership, strengthen independent defect discovery by Architect and Reviewer (particularly at Standard Assurance), and calibrate operational and experiment-readiness conclusions to the actual scope and depth of verification. Achieve these improvements through clearer, more effective agent guidance rather than additional workflow stages, approval gates, or speculative infrastructure.
 
 The governing objective is to maximize meaningful, correctly implemented and independently verified work per unit of user attention. More capable agents can exercise considerable judgment without being told every individual operation to perform. However, planning and review quality still matter, especially when the user deliberately selects a stronger Planner, Architect or Reviewer than Coder. A more autonomous workflow will benefit from this foundation, but this release does not change the user's authority or introduce the future Autonomy setting.
 
@@ -10,13 +14,13 @@ The governing objective is to maximize meaningful, correctly implemented and ind
 
 Music Analyzer F01 exposed two distinct shortcomings. A detailed, mapped task plan still left consequential choices about data contracts, deterministic references, resource accounting, documentation, and experimental evidence unresolved. A subsequent revision supplied valuable detail, but some of the obligations were placed in unnumbered sections of the task list rather than inside executable tasks or their authoritative design/manual-procedure documents. Duplicated contract descriptions also introduced a conflicting scientific disposition value. Neither complete acceptance-criterion mappings nor a large number of Red/Green pairs guarantees that the assigned Coder can execute the intended work without making decisions that belong to Planner.
 
-These are observed planning problems, not evidence that the original Planner lost its instructions during context compaction. The [F01 account in roadmap #5](../future-improvements/roadmap.md#5-implementation-readiness-of-approved-work) provides the detailed examples and historical corrections. Do not treat its scientific requirements as universal requirements for ordinary consumer projects.
+These are observed planning problems, not evidence that the original Planner lost its instructions during context compaction. The historical F01 planning account referenced below records the detailed examples and corrections. Do not treat its scientific requirements as universal requirements for ordinary consumer projects.
 
 ### Full review coverage is not necessarily independent adversarial scrutiny
 
 A later independent, read-only F01 review by Gemini identified important cross-component and operational defects that earlier Standard-Assurance workflow reviews and a separate implementation audit had not identified. Some involved integrated behavior or incomplete specification decisions; others involved implementation/interface defects. Passing large test suites had not established that the decisive unanticipated scenarios were covered. A separate audit also expressed broader operational-readiness confidence than its scrutiny justified. The precise contribution of model choice, instructions, review approach and context is not established.
 
-The earlier scoped review of particular repairs must not be misrepresented as a comprehensive readiness review of the entire experiment. Conversely, a focused repair review is not intrinsically inadequate: it can be exactly the right review for its purpose. See [roadmap #10](../future-improvements/roadmap.md#10-assurance-fidelity-independent-defect-discovery-and-readiness-confidence) and the [handoff's F01 evidence](../handoffs/orchestrator-flow-planning.md#4-concise-history-and-motivating-evidence).
+The earlier scoped review of particular repairs must not be misrepresented as a comprehensive readiness review of the entire experiment. Conversely, a focused repair review is not intrinsically inadequate: it can be exactly the right review for its purpose. The historical F01 review account referenced below records the motivating evidence and its limitations.
 
 ### Existing contract strengths and specific opportunities
 
@@ -39,7 +43,7 @@ The current document reader recognizes numbered tasks and completion marks; it i
 
 Refine the existing native role and assurance contracts to communicate the intended professional reasoning more effectively. Retain the existing workflow stages, required artifacts, assurance distinctions and genuine user authority. The main deliverable is coherent, salient instructions in both supported integrations, not new workflow infrastructure.
 
-### 1. Improve implementation readiness and decision ownership (#5 and #6)
+### 1. Improve implementation readiness and decision ownership
 
 #### 1.1 Planner: plan from the perspective of the assigned Coder
 
@@ -88,9 +92,9 @@ Check decision completeness, integrated design feasibility, task accountability 
 
 Coder should recognize genuinely missing consequential decisions rather than silently selecting product behavior, data meaning, scientific methods, verification criteria or publication policy. Report the specific gap, evidence, affected work and decision needed through the existing Orchestrator coordination/blocker mechanism. Preserve completed valid work and continue unaffected approved tasks where appropriate. Ordinary implementation choices and in-scope code repairs remain Coder responsibilities; do not escalate merely because more than one equivalent private implementation is possible.
 
-Keep the existing specification revision, approval and coding authorization boundaries. This release clarifies responsibility and the need to escalate; it does not implement the future automatic Planner/Architect re-entry and resumption mechanism (#9), change gate delegation (#7), or change task numbering/reordering rules (#8).
+Keep the existing specification revision, approval and coding authorization boundaries. This release clarifies responsibility and the need to escalate; it does not introduce automatic Planner/Architect re-entry and resumption after Coder discovers a specification defect, change gate delegation, or change task numbering/reordering rules.
 
-### 2. Strengthen independent Architect and Reviewer reasoning (#10)
+### 2. Strengthen independent Architect and Reviewer reasoning
 
 #### 2.1 Review the governing objective, not only compliance with the supplied handoff
 
@@ -120,7 +124,7 @@ A significant changed stage or newly introduced risk can make previous narrower 
 
 Maintain the existing Maximum checklist and fresh-check obligations. Update overlapping wording only to align these refinements, not to reduce Maximum scrutiny or copy all of its requirements into Basic/Standard. A demonstrated requirement violation or failed required check must not be hidden by proportionality. Nits remain nonblocking unless an actual user decision requires follow-up.
 
-### 3. Calibrate readiness judgments to the actual evidence (#10)
+### 3. Calibrate readiness judgments to the actual evidence
 
 An accepted specification establishes its review result at the applicable assurance and approval basis. An accepted implementation establishes code acceptance at the applicable scope and assurance, using applicable previous evidence and the current review. Neither automatically establishes final user acceptance, permission for an external operation, or that every subsequent real-world operation has received sufficient readiness scrutiny.
 
@@ -144,7 +148,7 @@ Review the current Planner, Architect, Coder, Reviewer, Orchestrator and assuran
 
 The principal expected surfaces are the two sets of role references and assurance guidance, including directly affected Maximum, workflow-protocol and implementation-phase wording. Inspect entry skills, Claude native agent definitions and any relevant user-facing documentation for consistency. Change them only where required to support the intended behavior. Keep native invocation, permission, helper, recorder, continuation and resource-access mechanisms intact. Use provider-neutral substantive expectations where appropriate without flattening the native contracts into a single cross-integration runtime or changing the legacy Copilot/Cursor integrations.
 
-Keep fundamental role duties salient, and ensure existing start/replacement/continuation context gives each lead the applicable obligations and decision basis. No custom-agent adoption, context-compaction experiment, new instruction refresh infrastructure or role-lifecycle redesign is required. The separate hypothesis in roadmap #17 remains deferred.
+Keep fundamental role duties salient, and ensure existing start/replacement/continuation context gives each lead the applicable obligations and decision basis. No custom-agent adoption, context-compaction experiment, new instruction refresh infrastructure or role-lifecycle redesign is required. Whether long-lived agents lose instruction salience or suffer from accumulated distracting context remains an unverified hypothesis and is not part of this release.
 
 The existing schemas and validators can express the intended review scope and evidence through fields such as summary, review_scope, scope_reason, evidence and checks, with current findings and authority mechanisms. Use those fields according to their existing semantics, without requiring duplicate descriptions or adding mandatory payload fields. Do not create a semantic Markdown validator, separate task-readiness checklist, report schema, automatic review-quality detector or new authorization/recovery machinery. If investigation during implementation reveals a concrete structural obstacle to the intended behavior, explain it and obtain a scope decision before broadening this release.
 
@@ -182,11 +186,11 @@ This outstanding objective is not a prerequisite to planning or implementing v2.
 
 ### 7. Non-goals
 
-- Changes to approval gates, delegated authority, Autonomy, automatic specification correction/resumption, or task identity/reordering policy (#7–9).
-- Truthful user-originated stage re-entry, general external Git reconciliation, Orchestrator-owned helper configuration, task-log restructuring, or the deferred reducer reconsideration fix (#1, #2, #4, #12, #13).
-- Additional provider integrations, legacy native updates, unrelated safeguard simplification or dedicated context-retention/custom-agent investigation (#14–17).
+- Changes to approval gates, delegated authority, Autonomy, automatic specification correction/resumption, or task identity/reordering policy.
+- Truthful user-originated stage re-entry, general external Git reconciliation, Orchestrator-owned helper configuration, task-log restructuring, or the deferred reducer defect involving review reconsideration and replayed status.
+- Additional provider integrations, legacy native updates, unrelated safeguard simplification or dedicated context-retention/custom-agent investigation.
 - A new readiness subsystem, universal review checklist, mandatory additional review cycles, semantic prose parser, extra reports, workflow schema redesign or migration.
-- Reopening shipped heterogeneous delegation (#11) or exact external-commit recognition (#3); changing scientific recovery policy, running expensive experiments, or modifying active consuming-project artifacts.
+- Reopening shipped heterogeneous delegation or exact external-commit recognition; changing scientific recovery policy, running expensive experiments, or modifying active consuming-project artifacts.
 - Establishing comparative model superiority, a quantified improvement in defect detection, or comprehensive proof of improved agent performance as release conditions.
 
 ## Questions
@@ -197,8 +201,7 @@ This proposal is for review and explicit implementation authorization, not autho
 
 ## References
 
-- [Future-improvements roadmap](../future-improvements/roadmap.md) — selected v2.3.0 direction, common validation philosophy and detailed #5, #6 and #10 requirements, plus explicitly deferred #17.
-- [Planning continuity handoff](../handoffs/orchestrator-flow-planning.md) — released baseline, motivating F01 evidence and outstanding native continuation objective.
+- Historical planning evidence (optional background, frozen at the start of v2.3.0 planning): [F01 specification-readiness account](https://github.com/namitkaura/orchestrator-flow/blob/702ebf1398f1262904b8d8bcb272ddc2b26af1bd/.docs/future-improvements/roadmap.md#5-implementation-readiness-of-approved-work), [F01 independent-review account](https://github.com/namitkaura/orchestrator-flow/blob/702ebf1398f1262904b8d8bcb272ddc2b26af1bd/.docs/future-improvements/roadmap.md#10-assurance-fidelity-independent-defect-discovery-and-readiness-confidence), and [F01 continuity evidence](https://github.com/namitkaura/orchestrator-flow/blob/702ebf1398f1262904b8d8bcb272ddc2b26af1bd/.docs/handoffs/orchestrator-flow-planning.md#4-concise-history-and-motivating-evidence). The release's scope, intended behavior and acceptance criteria are defined in this proposal; these records provide historical detail, not additional requirements.
 - [Repository guidance](../../AGENTS.md), [README](../../README.md), and [proposal template](../../templates/proposal-template.md) — maintenance, installation and documentation conventions.
 - Codex contracts: [Planner](../../.codex/skills/orchestrator-flow/references/planner.md), [Architect](../../.codex/skills/orchestrator-flow/references/architect.md), [Coder](../../.codex/skills/orchestrator-flow/references/coder.md), [Reviewer](../../.codex/skills/orchestrator-flow/references/reviewer.md), [Orchestrator](../../.codex/skills/orchestrator-flow/references/orchestrator.md), [Assurance](../../.codex/skills/orchestrator-flow/references/assurance.md), [Maximum](../../.codex/skills/orchestrator-flow/references/maximum-assurance.md), [protocol](../../.codex/skills/orchestrator-flow/references/workflow-protocol.md), [phases](../../.codex/skills/orchestrator-flow/references/implementation-phases.md), [skill](../../.codex/skills/orchestrator-flow/SKILL.md).
 - Claude Code contracts: [Planner](../../.claude/skills/orchestrator-flow/references/planner.md), [Architect](../../.claude/skills/orchestrator-flow/references/architect.md), [Coder](../../.claude/skills/orchestrator-flow/references/coder.md), [Reviewer](../../.claude/skills/orchestrator-flow/references/reviewer.md), [Orchestrator](../../.claude/skills/orchestrator-flow/references/orchestrator.md), [Assurance](../../.claude/skills/orchestrator-flow/references/assurance.md), [Maximum](../../.claude/skills/orchestrator-flow/references/maximum-assurance.md), [protocol](../../.claude/skills/orchestrator-flow/references/workflow-protocol.md), [phases](../../.claude/skills/orchestrator-flow/references/implementation-phases.md), [skill](../../.claude/skills/orchestrator-flow/SKILL.md), [native agents](../../.claude/agents/orchestrator-flow/).
