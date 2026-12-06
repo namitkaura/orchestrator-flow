@@ -12,12 +12,12 @@
 | **2** | User-originated workflow-stage re-entry **after external changes or findings**, including appropriate Planner/Coder/Reviewer routing | **Still open** |
 | **3** | Exact user-authorized **Git commit acknowledgment/reconciliation only** | **Shipped v2.1.3**; stage re-entry remains #2; broader reconciliation is #13 |
 | **4** | Configurable Orchestrator-owned helpers | Planning |
-| **5** | Implementation-ready specification and task completeness | **Selected for v2.3.0**; detailed proposal pending |
-| **6** | Planner–Coder decision ownership and Architect enforcement | **Selected for v2.3.0** with #5 |
+| **5** | Implementation-ready specification and task completeness | **Implemented in v2.3.0 candidate** |
+| **6** | Planner–Coder decision ownership and Architect enforcement | **Implemented in v2.3.0 candidate** |
 | **7** | Guided / **Delegated (default)** / Proactive Autonomy | Conceptual direction agreed; release placement open |
 | **8** | Reorder unfinished tasks; preserve completed tasks | Agreed future requirement; placement open |
 | **9** | Coder-discovered specification defects and correction flow | **Agreed gate behavior**; implementation/placement open |
-| **10** | Assurance fidelity, independent defect discovery and readiness confidence | **Selected for v2.3.0**; detailed proposal pending |
+| **10** | Assurance fidelity, independent defect discovery and readiness confidence | **Implemented in v2.3.0 candidate** |
 | **11** | Heterogeneous multi-provider role delegation | **Shipped v2.2.0** for Codex and Claude Code |
 | **12** | Shared reducer: reconsideration treated as a catch-up | **Deferred past v2.2.0**; pre-existing bug, replay-compatibility decision open |
 | **13** | General external-change reconciliation and workflow continuation | **Proposed direction**; simplify routine commit authorization and use relevant role assessment; placement open |
@@ -30,7 +30,7 @@
 
 ### Selected next release: v2.3.0 — Specification Readiness and Assurance Fidelity
 
-**Agreed December 2, 2026.** Improvements [#5](#5-implementation-readiness-of-approved-work), [#6](#6-plannercoder-ownership-and-decision-completeness) and [#10](#10-assurance-fidelity-independent-defect-discovery-and-readiness-confidence) form the next release scope. The development branch is `v2.3.0-specification-readiness-and-assurance-fidelity`, based on released v2.2.0 plus its post-release documentation/testing updates. The detailed release proposal, implementation and eventual release still require explicit authorization. The installed/released version remains v2.2.0.
+**v2.3.0 candidate.** Improvements [#5](#5-implementation-readiness-of-approved-work), [#6](#6-plannercoder-ownership-and-decision-completeness) and [#10](#10-assurance-fidelity-independent-defect-discovery-and-readiness-confidence) are implemented on the development branch under the approved [release proposal](../v2.3.0/proposal-v2.3.0-specification-readiness-and-assurance-fidelity.md). The contracts clarify executable specification ownership, evidence-dependent Test-Maintenance, independent review depth and readiness claims. The released version remains v2.2.0.
 
 **Why this grouping first:** Improve the quality and independence of work before substantially expanding delegated authority. This is a prioritization decision, not a technical prerequisite for Autonomy. Planner should produce genuinely executable specifications, Architect should challenge decision completeness and integrated design, Coder should retain appropriate implementation discretion, and Reviewer should independently seek consequential defects beyond the anticipated tests/specification. Orchestrator should calibrate readiness claims to the actual review/evidence scope. These are refinements to an already functioning workflow, not a claim that existing planning/review is fundamentally broken.
 
@@ -38,7 +38,7 @@
 
 **Agreed validation philosophy for #5, #6 and #10:** Independently review revised contracts for clarity of intent, internal consistency, sufficient coverage of the desired behavior, proportionality, and preservation of unaffected obligations. Run applicable deterministic regression tests and proportionate native workflow validation. Evaluate substantive behavioral effectiveness through subsequent real consuming-project use: observe missing consequential decisions, task accountability, appropriate ownership/escalation, independent defect discovery, calibrated readiness conclusions, and the cost/friction of initial and follow-up reviews. Small synthetic cases may be too trivial to distinguish the old and new guidance; complex repeated evaluations would be expensive, variable and difficult to attribute to instructions rather than model variation. Optional bounded examples or native probes are useful if they materially clarify a contract or reveal a real issue, but artificial benchmarks, planted-defect suites, quantified improvement and statistically significant comparisons are **not release acceptance requirements**. Do not claim superior agent performance from contract review or passing regression tests alone. No new routine metrics, evaluation reports or monitoring machinery.
 
-**Outstanding cross-host continuation validation:** The user elected not to perform the standalone Windows whole-workflow continuation exercise immediately. Instead incorporate genuine fresh-Orchestrator succession into future real consuming-project work, preferably v2.3.0 validation where practical. A useful sequence is Codex through delivered requirements approval, Claude Code through design/tasks and Architect acceptance, then Codex through coding authorization, implementation, review and final acceptance. Preserve real prior approvals, delivered checkpoints, completed work, and the authoritative task-log history; use existing host/capability override behavior and recover from Git/log/artifacts rather than a manually prepared conversation handoff. Exercise both host directions and, if naturally useful, a boundary after partial implementation. Record actual evidence and limitations without forcing a separate native matrix. This is an outstanding validation objective, not a blocker to planning or implementation; do not claim the seeded v2.2.0 reassignment already proved it. Do not use Orchestrator Flow to maintain its own source repository or assume a downstream feature has been authorized.
+**Cross-host continuation validation.** The [opt-in native test](../../tests/README.md#opt-in-cross-host-continuation) exercises actual Codex → Claude Code → fresh Codex succession in a disposable consumer across delivered requirements approval and Architect acceptance. It uses the same log, Git history and recorded decisions, with existing capability overrides. The [candidate attempt](../v2.3.0/candidate-validation.md#opt-in-cross-host-continuation-attempt) stopped before requirements approval. Both handoffs remain open. The earlier seeded reassignment covers a separate scenario.
 
 ### Prospective workstreams beyond v2.3.0
 
@@ -103,7 +103,7 @@ No substantive Planner/Architect/Coder/Reviewer work, no agent-generated approva
 
 ### 5. Implementation readiness of approved work
 
-**Status:** Selected for v2.3.0 alongside #6 and #10; follow the shared design and validation philosophy in §0. Detailed proposal pending.
+**Status:** Implemented in the v2.3.0 candidate alongside #6 and #10 under the approved release proposal linked in §0.
 
 A specification can have complete requirement coverage, a large task list, named file targets and Red/Green pairs yet still be **unexecutable without Coder design choices**. Planner should assess **every task and its dependencies** and all consequential manual/empirical procedures from the point of view of the *actual assigned Coder*. Resolve missing technical/data/evidence/verification/documentation policies in their correct requirements or design artifact before implementation. A detailed task referencing an incomplete design is still incomplete.
 
@@ -153,7 +153,7 @@ Treat this editorial-reference nit as a small **Planner/Architect instruction re
 
 ### 6. Planner–Coder ownership and decision completeness
 
-**Status:** Selected for v2.3.0 alongside #5 and #10; follow the shared design and validation philosophy in §0. Detailed proposal pending.
+**Status:** Implemented in the v2.3.0 candidate alongside #5 and #10 under the approved release proposal linked in §0.
 
 **Rule:** *Coder chooses how to implement the approved design, not what that design means.*
 
@@ -296,7 +296,7 @@ The user asked whether **approval gates should be a separate setting** from prob
 
 ### 10. Assurance fidelity, independent defect discovery and readiness confidence
 
-**Status:** Agreed **future review-quality direction** from the November 25 F01/Gemini Neon (Antigravity) discussion. This is a distinct improvement, related to **5–6** (specification completeness and ownership) and **7** (independent Autonomy axis), but **not** a new mandatory review gate, agent, report, schema field or implementation authorization. Cross-provider roles (#11) can offer complementary viewpoints but are neither sufficient proof of quality nor mandatory duplicate reviews; selected for v2.3.0 with #5 and #6; exact contract changes remain for proposal design under the shared intent-oriented design and validation philosophy in §0.
+**Status:** Agreed **future review-quality direction** from the November 25 F01/Gemini Neon (Antigravity) discussion. This is a distinct improvement, related to **5–6** (specification completeness and ownership) and **7** (independent Autonomy axis), but **not** a new mandatory review gate, agent, report, schema field or implementation authorization. Cross-provider roles (#11) can offer complementary viewpoints but are neither sufficient proof of quality nor mandatory duplicate reviews; implemented in the v2.3.0 candidate with #5 and #6 under the approved release proposal linked in §0.
 
 **Failure mode:** The released contracts (unchanged in this respect by v2.2.0) already require initial Architect and Reviewer coverage of the complete relevant specification/implementation, and mention interfaces, state changes, partial failure, optional values and preservation. Yet **Standard Assurance's minimum *independent adversarial reasoning*** is not as clearly defined as Maximum's detailed checklists. A reviewer can perform extensive spec compliance, acceptance-criterion mapping and test checks while failing to challenge whether the **integrated design or implementation accomplishes the original user objective** under realistic cross-function/cross-phase conditions. Neither an accepted specification nor hundreds of passing tests establish that the most consequential unanticipated scenarios were considered. A broad-scope review can still be intellectually shallow; a carefully reviewed narrow repair can still be insufficient to support a broad readiness claim.
 

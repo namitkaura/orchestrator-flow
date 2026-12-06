@@ -31,8 +31,14 @@ def git(*argv, cwd):
     subprocess.run(["git", *argv], cwd=cwd, check=True, capture_output=True)
 
 
+def fixture_directory(parent):
+    directory = parent.resolve(strict=True) / ("flow-claude-orchestrator-" + uuid4().hex[:12])
+    directory.mkdir()
+    return directory
+
+
 def setup(args):
-    directory = ROOT.parent / ("flow-claude-orchestrator-" + uuid4().hex[:12])
+    directory = fixture_directory(args.parent)
     repo = directory / "line-list"
     shutil.copytree(ROOT / "tests/live/claude/seed", repo)
     git("init", "-q", "--bare", "-b", "main", str(directory / "line-list.git"), cwd=directory)
@@ -63,8 +69,7 @@ def setup_codex_hosted(args):
             for role in ("planner", "architect", "coder", "reviewer", "helpers"):
                 roles[role] = {"model": "gpt-6-luna", "reasoning_effort": "medium"}
 
-    directory = ROOT.parent / ("flow-claude-orchestrator-" + uuid4().hex[:12])
-    directory.mkdir()
+    directory = fixture_directory(args.parent)
     fixture = CodexHosted(directory, args)
     fixture.seed_accepted_spec()
     install(fixture.repo)
@@ -93,6 +98,8 @@ def say(args):
     env = {key: value for key, value in os.environ.items() if key not in SESSION_VARIABLES}
     argv = ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--model", args.model, "--permission-mode", "dontAsk", "--allowedTools", TOOLS]
+    if args.effort:
+        argv += ["--effort", args.effort]
     if state.get("session"):
         argv += ["--resume", state["session"]]
     else:
@@ -141,6 +148,7 @@ def say(args):
             show(f"  background tasks: {running}")
         elif kind == "system" and subtype == "init":
             notified = idle = False
+            show(f"  session {event.get('session_id', 'unreported')}, model {event.get('model', 'unreported')}")
         elif kind == "system" and subtype == "task_notification":
             notified = True
             show(f"  notification: {event.get('status')} {event.get('summary', '')[:160]}")
@@ -163,6 +171,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     create = commands.add_parser("setup")
+    create.add_argument("--parent", type=Path, default=ROOT.parent, help="Existing parent for the disposable run")
     create.add_argument("--feature", default="v0.2.0-line-filter")
     create.add_argument("--proposal", default="04-contains-filter.md")
     create.add_argument("--from-codex-log", metavar="VERSION",
@@ -171,6 +180,7 @@ def main():
     talk.add_argument("consumer", type=Path)
     talk.add_argument("message", help="The user's message, or - for stdin")
     talk.add_argument("--model", default="sonnet", help="The Orchestrator session's model")
+    talk.add_argument("--effort", help="The Orchestrator session's native reasoning effort")
     args = parser.parse_args()
     if args.command == "say":
         say(args)
