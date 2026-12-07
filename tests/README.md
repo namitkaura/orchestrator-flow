@@ -90,6 +90,8 @@ The successful recovery and both host transitions used GPT-6.2 Sol at Medium for
 
 The successful validation drove the local Codex App Server over stdio with a private controller. The interactive Codex CLI commands below are an alternative native control path. An agent-operated run can use the [existing App Server transport](../.codex/skills/orchestrator-flow/scripts/codex_app_server.py) or an equivalent client.
 
+The validated Codex threads used a `workspace-write` sandbox with the disposable fixture’s parent as a writable root so the local bare origin was accessible. Network access was disabled, approvals were `on-request`, and `features.multi_agent_v2` was enabled. Whether native delegation requires that flag remains unverified. [Independent re-review](../.docs/v2.3.0/review-reconciliation-claude.md#remaining-observation)
+
 - Open each fresh Codex session with `thread/start` in the exact consumer checkout. Pass configurable model and effort settings and record the reported values and session ID. Use `thread/resume` for authorized recovery of the same conversation, including an authorized change of model or effort. Start the return-to-Codex session as a fresh conversation.
 - Send separate `turn/start` messages at the actual workflow gates and handle native approval requests within the fixture’s authority. Allow turn deadlines suited to the delegated work, especially longer Coder turns. After an interruption, reconcile delivery and liveness before resuming.
 - Confirm the checkpoint was delivered and writers are inactive before closing a session for handoff. Keep native session and controller evidence outside the consumer repository.
