@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".codex/skills/orchestrator-flow/scripts"))
-from workflow_artifacts import ValidationError, check_compatibility, validate_shape, validate_wrapper
+from workflow_artifacts import ValidationError, check_compatibility, validate_shape, validate_wrapper, workflow_version
 from workflow_protocol import replay, resume_action
 from flow_fixtures import Flow, complete_flow, disposition, finding, reference
 
@@ -125,7 +125,7 @@ class ProtocolTests(unittest.TestCase):
 
     def test_log_written_by_the_current_version_replays(self):
         flow = complete_flow()
-        flow.log["workflow_version"] = "2.1.0"
+        flow.log["workflow_version"] = workflow_version()
         self.assertEqual(replay(flow.log).status, "implementation_complete")
 
     def test_exploration_helpers_are_added_or_removed_with_complete_capability(self):

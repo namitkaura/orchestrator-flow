@@ -33,7 +33,7 @@ The input is a completed proposal or bug-report path, a free-form request, a sup
 
 ## Skill directory
 
-The skill directory is `${CLAUDE_SKILL_DIR}`. The references write it as `<skill-dir>`. Pass this absolute path to every role you start. Use `<skill-python>` for the workflow interpreter: `<skill-dir>/.venv/Scripts/python.exe` on Windows and `<skill-dir>/.venv/bin/python` on macOS or Linux. Quote both paths when running scripts. Use the system interpreter for the startup check. On Windows use `python` if `python3` is unavailable.
+The skill directory is `${CLAUDE_SKILL_DIR}`. The references write it as `<skill-dir>`. Resolve the skill directory itself to its installed directory before following its linked resources, and pass that resolved path to every role you start. Use `<skill-python>` for the workflow interpreter: `<skill-dir>/.venv/Scripts/python.exe` on Windows and `<skill-dir>/.venv/bin/python` on macOS or Linux. Quote both paths when running scripts. Use the system interpreter for the startup check. On Windows use `python` if `python3` is unavailable.
 
 ## Load what you need
 

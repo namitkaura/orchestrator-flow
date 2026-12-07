@@ -22,7 +22,7 @@ from codex_app_server import AppServer
 from guest_native import claude_command, codex_helper, helper_turn, models_differ, native_turn
 from guest import HELPERS, handback, identity, main as guest_main, run as run_guest, serve
 from validate_orchestrator_artifacts import prepare_handoff, prepare_version_advance
-from workflow_artifacts import ValidationError, validate_capability
+from workflow_artifacts import ValidationError, validate_capability, workflow_version
 from workflow_protocol import replay, resume_action
 
 EXIT_CODE_RULE = "under PowerShell end the command with `; if ($?) { exit 0 } elseif ($LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 }`"
@@ -50,6 +50,23 @@ class VersionAndProviderTests(unittest.TestCase):
         self.assertIs(prepare_version_advance(new, "2.2.0"), new)
         with self.assertRaisesRegex(ValidationError, "stop before mutation"):
             prepare_version_advance(new, "2.1.3")
+
+    def test_advancement_from_v22_preserves_accepted_review_and_approvals(self):
+        flow = Flow().finish_spec()
+        flow.review("spec")
+        old = prepare_version_advance(flow.log, "2.2.0")
+        original = replay(old, reader_version="2.2.0")
+
+        installed = workflow_version()
+        new = prepare_version_advance(old, installed)
+        self.assertEqual(new["history"][:-1], old["history"])
+        self.assertEqual(new["history"][-1]["details"], {"from_version": "2.2.0", "to_version": installed})
+        advanced = replay(new, previous=old)
+        self.assertEqual(advanced.approvals, original.approvals)
+        self.assertEqual(advanced.reviews, original.reviews)
+        self.assertEqual(advanced.next_action(), "obtain_coding_authorization")
+        with self.assertRaisesRegex(ValidationError, "stop before mutation"):
+            prepare_version_advance(new, "2.2.0")
 
     def test_transition_history_rejects_unrecorded_forward_downgrade_wrong_origin_and_rewrite(self):
         old = Flow().log

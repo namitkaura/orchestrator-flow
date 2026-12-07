@@ -30,7 +30,7 @@ Validate log correspondence separately from artifact checkpoints. Legitimate art
 
 Use the original trigger, role, attempt and available native handle to recover running work or actual output before replacing a writer. Accepted capability changes apply prospectively at a coherent boundary. A replacement preserves assignment baseline, approvals, scope, repair counts and evidence. No execution-segment events or helper dispatch ledger.
 
-A small missing path, unclear summary or similar report defect is corrected by the owner in the same assignment before the dependent gate. No failure record, attempt increment, empty artifact commit, repair cycle or automatic retest. Do not count corrections.
+The producer corrects reporting defects in the same assignment before the dependent gate when necessary for validation or reliable use of the handoff. Harmless reporting imperfections are nonblocking. No failure record, attempt increment, empty artifact commit, repair cycle or automatic retest. Do not count corrections.
 
 Actual execution failure, unusable output or repeated inability to supply a usable result uses subagent-error and the existing maximum of three total ordinary attempts while authorized. Record the actual invocation/requestor and evidence, then checkpoint before retry. At exhaustion obtain bounded direction. Model/usage unavailability requires immediate choice rather than substitution. A failed helper report identifies the actual helper, accepted model/effort and owning role; a helper-only change need not restart the lead.
 

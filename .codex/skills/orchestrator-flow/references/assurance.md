@@ -4,15 +4,19 @@ Use one accepted feature assurance level independently of per-role capability. A
 
 The exceptional phase policy in `implementation-phases.md` sets review-stage rigor without changing feature assurance: no intermediate review at Basic, Basic at Standard, Standard at Maximum. Architect and the final whole-feature review retain the full feature assurance. Initial coverage means the entire applicable stage and dependencies, with complete current spec bodies; future-phase implementation is not an omission. Intermediate readiness does not grant final acceptance or waive a condition under final assurance. Preserve explicit user dispositions and their revisit conditions.
 
+A decision is consequential when plausible alternatives would materially change the intended outcome, governing contracts or basis for acceptance. Examples include product behavior, architecture, interfaces and interoperability, data semantics, scientific methods and validity, verification criteria and evidence, resource use, and publication policy. Escalate unresolved consequential choices through the existing decision path. Coder owns equivalent private implementation choices and in-scope engineering repairs.
+
 ## Classification before remediation
 
 Every finding describes the factual behavior, triggering conditions and practical consequences for the actual project. Distinguish a demonstrated correctness problem, a hardening opportunity, and a preference. Classify against the feature's agreed acceptance standard without hiding facts. Consider exposure, affected users, likelihood, reversibility, recovery cost and user preference.
 
 A private local bot and a consequential production deployment can warrant different completion priorities for the same factual concern. For example, an optional automatic retry mechanism may be an accepted limitation or nit when manual retry is adequate, but a should-fix concern when unattended recovery is an agreed operational requirement. A demonstrated violation of an approved requirement remains a defect; describing it accurately and obtaining any explicit exception is mandatory.
 
+Treat workflow deviations without material impact on the outcome, required evidence, authorization, preservation or recoverability as nonblocking observations. At every assurance level, carry satisfactory work forward and recover proportionately while meeting that level’s engineering scrutiny and evidence requirements.
+
 | Dimension | Basic | Standard | Maximum |
 | --- | --- | --- | --- |
-| Initial coverage | Complete relevant work, emphasizing intended use and consequential failures | Complete work with meaningful robustness/regression evidence | Complete exhaustive, adversarial review |
+| Initial review | Complete relevant work. Check practical intended-use correctness, preservation and obvious consequential failures. | Complete relevant work with thorough, risk-proportionate independent scrutiny of integrated assumptions, meaningful end-to-end behavior and consequential failure paths. | Complete, systematic adversarial review with fresh verification. |
 | Follow-up | Focused repair verification, expanding when evidence/consequences warrant | Impact-based focused, affected or full review | Fresh comprehensive re-review on each required pass |
 | Should-fix | Weigh practical benefit, likelihood, consequence and total workflow cost | Stronger presumption toward fixing | Fix unless concretely risky/scope-expanding; justify deferral |
 | Nit | Nonblocking; derive deferral without another producer/user pass | Nonblocking; retain an adequate result | Nonblocking; fix straightforward nits alongside necessary repairs only |
@@ -33,7 +37,9 @@ For a repair follow-up record `repair_class`, `changed_surfaces`, `review_scope`
 | `bounded_correctness` | `affected`: repair, meaningful evidence and neighboring contracts |
 | `architectural_systemic` | `full`: relevant work where architecture/conclusions/systemic evidence changed |
 
-Basic normally starts focused and expands with practical consequences. Maximum is always comprehensive. Broaden when evidence warrants it; a new invocation is not a reason on its own. Focused review does not ignore failed required checks, approved requirements, or preservation boundaries.
+Basic normally starts focused and expands with practical consequences. Maximum is always comprehensive. Broaden a Standard follow-up to full when systemic changes, a materially changed stage, a risk-critical lifecycle or credible gaps in the earlier review require it. A fresh context or editorial/reporting correction alone leaves review scope governed by the impact. Honor required checks, approved requirements and preservation at every scope.
+
+Review scope describes the work covered. Assurance governs depth, evidence and remediation. Consider relevant qualities of the intended system, such as security, performance, observability, maintainability, usability and accessibility. Use evidence from the actual review and any still-applicable prior work to bound conclusions. For consequential operational readiness, assess whether the combined evidence covers the relevant integrated behavior, prerequisites and risks.
 
 Count a cycle only after a producer repair and the corresponding completed re-review. Initial reviews, interim checkpoints and invocation retries do not count. Spec and implementation have separate counts. At the limit, if more repair is needed, present remaining findings and the expected value of more work, then obtain continuation, permitted deferral, scope or assurance direction. Acceptance does not trigger an unnecessary pause. A generic continue grants one more cycle, not a reset. Preserve counts across settings/model/context changes.
 
@@ -69,5 +75,5 @@ For Basic and Standard, use targeted Red/Green checks and broader checks at mean
 - Refactor changes production structure only, preserves green behavior, and does not edit tests.
 - Optional EdgeCase-Red/Green hardens existing behavior. If the witness is already green, EdgeCase-Green is a no-op; add no new feature.
 - Documentation tasks identify concrete documentation targets and change documentation only unless explicitly scoped otherwise.
-- Final Test-Maintenance precedes Verification. Planner specifies tests to keep, merge, remove, rewrite or strengthen; Coder executes that strategy. An explicit no-change disposition is valid; do not invent cleanup.
+- Plan Test-Maintenance toward the end by default. Planner states what to preserve, consolidate, revise or remove and why. Schedule maintenance that affects the validity of formal acceptance tests or costly empirical/manual evidence before collecting that evidence. Earlier exploratory and Red/Green checks retain their purpose. Coder follows the approved sequence. Repeat maintenance only for an actual dependency or planned need. A justified no-change outcome is valid.
 - Verification runs checks and reports evidence without repairs. Return failures to their owning task category.

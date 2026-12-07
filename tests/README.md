@@ -55,6 +55,67 @@ The Codex kit's [deterministic phase inventory](live/codex/scenarios.md#determin
 
 Each v2 integration's VERSION and templates link checks must pass. Resource tests use those existing links and do not need permission to create additional symlinks. Broken or flattened links remain setup errors; follow the repository's clone-and-symlink guidance to repair them.
 
+## Opt-in cross-host continuation
+
+Run this single disposable feature only when explicitly requested. The controller uses genuine native Orchestrator sessions and supplies the user decisions at their actual gates. This procedure is independent of the release proposal, ordinary test discovery, CI and the twelve-case live kit.
+
+### Recommended model and effort settings for future runs
+
+| Host | Model | Reasoning effort |
+| --- | --- | --- |
+| Codex, including the fresh return session | GPT-6.2 Sol (`gpt-6.2-sol`) | Medium |
+| Claude Code | Sonnet (`sonnet`) | Medium |
+
+Prefer **High** reasoning effort for Luna delegates. Use **Extra High** or **Maximum** when the assignment warrants deeper reasoning and the native client supports that effort for the selected model. Economize primarily by choosing a capable, lower-cost model. Give each delegate enough reasoning effort for its work.
+
+All model and effort settings are configurable. These recommendations apply to the opt-in test. Select the actual settings before launch and use the applicable native controls and recorded workflow decisions for later changes.
+
+### Settings used in the successful validation
+
+The successful recovery and both host transitions used GPT-6.2 Sol at Medium for the Codex Orchestrators and Sonnet at Medium for the Claude Code Orchestrator. The demonstrated delegates included GPT-6 Luna at Low for the recovered Planner and Coder, GPT-5.6 Luna at Low for the Reviewer, and Haiku at Low for the Claude Code Planner and Architect. The validation evidence covers those actual assignments. [Native validation record](../.docs/v2.3.0/candidate-validation.md#recovery-of-the-same-disposable-feature)
+
+### Preflight and setup
+
+1. Use both local clients with their existing first-party sign-ins, Python with the helper requirements, the Claude skill venv, and Git that can publish to a local bare remote. Use a disposable parent accessible to both native clients. Choose Basic Assurance for this fixture. The model and effort placeholders in the invocation examples represent the settings selected for the run.
+2. Confirm Codex's existing installed skill resolves to this checkout. After setup, confirm the fixture's Claude skill resolves to this checkout and the copied Claude agents match its definitions. Resolve the skill directory before checking its linked VERSION and helper paths, especially through a Windows junction. Each session should identify the resolved skill path, version and interpreter before its first dependent action. Check that the native client supports a fresh local session, separate user turns with the selected settings, and a clean exit when idle. Confirm local bare-remote access before delegating work. A standalone Codex CLI started inside Desktop on Windows can inherit an incompatible packaged-Core launch selector. See the [previous controlled diagnosis](../.docs/v2.2.0/codex-hosted-validation.md#earlier-windows-launch-context-investigation).
+3. Create the fixture from this checkout.
+
+   ```text
+   python -B tests/native_claude_orchestrator.py setup --parent <disposable-parent>
+   ```
+
+   The driver prints the consumer path. The default feature is `v0.2.0-line-filter` and its input is `.docs/specs/v0.2.0-line-filter/proposal.md`. Use the normal setup, which leaves the workflow log absent. The consumer's parent contains its bare origin and controller evidence.
+
+### Codex session control
+
+The successful validation drove the local Codex App Server over stdio with a private controller. The interactive Codex CLI commands below are an alternative native control path. An agent-operated run can use the [existing App Server transport](../.codex/skills/orchestrator-flow/scripts/codex_app_server.py) or an equivalent client.
+
+The validated Codex threads used a `workspace-write` sandbox with the disposable fixture’s parent as a writable root so the local bare origin was accessible. Network access was disabled, approvals were `on-request`, and `features.multi_agent_v2` was enabled. Whether native delegation requires that flag remains unverified. [Independent re-review](../.docs/v2.3.0/review-reconciliation-claude.md#remaining-observation)
+
+- Open each fresh Codex session with `thread/start` in the exact consumer checkout. Pass configurable model and effort settings and record the reported values and session ID. Use `thread/resume` for authorized recovery of the same conversation, including an authorized change of model or effort. Start the return-to-Codex session as a fresh conversation.
+- Send separate `turn/start` messages at the actual workflow gates and handle native approval requests within the fixture’s authority. Allow turn deadlines suited to the delegated work, especially longer Coder turns. After an interruption, reconcile delivery and liveness before resuming.
+- Confirm the checkpoint was delivered and writers are inactive before closing a session for handoff. Keep native session and controller evidence outside the consumer repository.
+
+### Controller sequence
+
+Use the same checkout, integration baseline, feature branch and authoritative log throughout. Use gate-specific decisions based on actual prompts and results, adapting the [live kit decision prompts](live/codex/prompts/test-decisions.md). For the proposal clarification, select case-sensitive literal matching. Keep the normal `spec_user_code_auto` policy and explicitly select host-relative assignments supported by each incoming host. Only the test decisions described here are delegated.
+
+| Session | Invocation and stopping boundary |
+| --- | --- |
+| Fresh Codex | Use the session controls above or start the interactive CLI with `codex -C <consumer> -m <codex-model> -c 'model_reasoning_effort="<codex-effort>"'`. Invoke the installed Orchestrator Flow skill with the feature proposal. **Before initialization, instruct it to record and deliver the actual requirements approval, then pause before dispatching design.** Repeat the instruction with the approval. Confirm delivery and that Planner and helpers are idle before closing the session. |
+| Fresh Claude Code | Send an explicit `/orchestrator-flow` resume request with the feature and log location. For each actual controller message, use `python -B tests/native_claude_orchestrator.py say <consumer> - --model <claude-model> --effort <claude-effort>` with the message on stdin. The first call creates this fixture's Claude session. Accept and deliver the complete host capability override, then proceed through design, tasks and Architect acceptance. Confirm the resulting checkpoint is delivered and stop at the coding authorization gate with no active writers. |
+| Fresh Codex | Start a distinct conversation in the same consumer using the chosen Codex control path. Invoke the skill to resume from the feature and log. Accept and deliver the complete override back to Codex, authorize coding, and obtain authentic Coder and independent Reviewer returns. Give explicit final test acceptance and verify delivery before closing the session. |
+
+Native Orchestrators and roles perform workflow operations through their existing contracts. Tell a successor where to find the feature and log, and supply actual liveness observations if needed. The controller must never manually repair authoritative workflow artifacts or log state, reconstruct native role returns, or supply a substitute conversation handoff to make a transition succeed.
+
+At a controller decision, have the session end its turn with the actual question when its roles are idle. A pause is an explicit instruction for the disposable run at a normal boundary. If a host has already dispatched dependent work, record the missed boundary and let the producer reach a coherent stop.
+
+### Evidence and limitations
+
+At each stop, use the candidate's read-only `checkpoint_state.py inspect` and `resume-action` with actual observations. Check delivered log and artifact checkpoints against the bare origin, verify native role and helper inactivity, and retain the session IDs and Git commit IDs outside the consumer. At the final tip compare the delivered boundary histories with the exact prefixes of the final log. Confirm both accepted host overrides, unchanged feature identity and integration baseline, applicable approved versions, authentic role returns, and the original approvals without repetition. Run `task-log <log> --workspace <consumer>` and the consumer's actual test command independently.
+
+Record the exact candidate, effective settings, both transitions and final delivery. Label controller decisions as delegated test decisions. If an environment or native control blocks the sequence, record the last demonstrated boundary, missing evidence and the reason. Keep the fixture and evidence available for review. A seeded log, a guest-role run or a passing consumer test alone does not establish cross-host continuation.
+
 ## Codex contract walkthrough
 
 Review these instruction-level behaviors alongside the executable histories. The suite does not launch a native Codex client. Native delegation/session continuity, repository-default loading, and an agent's classification judgment require separate observation; the tests validate recorded artifacts and helper behavior. Checkpoint fixtures select files and commit/push explicitly, so they do not prove an Orchestrator selects the correct files or Git commands. The suite does not launch Claude Code either: the Claude contracts state the same behaviors natively, and Claude-specific behavior (agents started with the accepted model and effort, continuation by agent ID, transcript recording, background operation, permission modes) needs a separate native run.
