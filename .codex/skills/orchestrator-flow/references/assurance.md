@@ -4,15 +4,19 @@ Use one accepted feature assurance level independently of per-role capability. A
 
 The exceptional phase policy in `implementation-phases.md` sets review-stage rigor without changing feature assurance: no intermediate review at Basic, Basic at Standard, Standard at Maximum. Architect and the final whole-feature review retain the full feature assurance. Initial coverage means the entire applicable stage and dependencies, with complete current spec bodies; future-phase implementation is not an omission. Intermediate readiness does not grant final acceptance or waive a condition under final assurance. Preserve explicit user dispositions and their revisit conditions.
 
+A decision is consequential when plausible alternatives would materially change the intended outcome, governing contracts or basis for acceptance. Examples include product behavior, architecture, interfaces and interoperability, data semantics, scientific methods and validity, verification criteria and evidence, resource use, and publication policy. Escalate unresolved consequential choices through the existing decision path. Coder owns equivalent private implementation choices and in-scope engineering repairs.
+
 ## Classification before remediation
 
 Every finding describes the factual behavior, triggering conditions and practical consequences for the actual project. Distinguish a demonstrated correctness problem, a hardening opportunity, and a preference. Classify against the feature's agreed acceptance standard without hiding facts. Consider exposure, affected users, likelihood, reversibility, recovery cost and user preference.
 
 A private local bot and a consequential production deployment can warrant different completion priorities for the same factual concern. For example, an optional automatic retry mechanism may be an accepted limitation or nit when manual retry is adequate, but a should-fix concern when unattended recovery is an agreed operational requirement. A demonstrated violation of an approved requirement remains a defect; describing it accurately and obtaining any explicit exception is mandatory.
 
+Treat workflow deviations without material impact on the outcome, required evidence, authorization, preservation or recoverability as nonblocking observations. At every assurance level, carry satisfactory work forward and recover proportionately while meeting that level’s engineering scrutiny and evidence requirements.
+
 | Dimension | Basic | Standard | Maximum |
 | --- | --- | --- | --- |
-| Initial review | Complete relevant work. Test practical intended-use correctness, preservation and obvious consequential failures. | Complete relevant work with thorough, risk-proportionate independent scrutiny of integrated assumptions, meaningful end-to-end behavior and consequential failure paths. | Complete, systematic adversarial review with fresh verification. |
+| Initial review | Complete relevant work. Check practical intended-use correctness, preservation and obvious consequential failures. | Complete relevant work with thorough, risk-proportionate independent scrutiny of integrated assumptions, meaningful end-to-end behavior and consequential failure paths. | Complete, systematic adversarial review with fresh verification. |
 | Follow-up | Focused repair verification, expanding when evidence/consequences warrant | Impact-based focused, affected or full review | Fresh comprehensive re-review on each required pass |
 | Should-fix | Weigh practical benefit, likelihood, consequence and total workflow cost | Stronger presumption toward fixing | Fix unless concretely risky/scope-expanding; justify deferral |
 | Nit | Nonblocking; derive deferral without another producer/user pass | Nonblocking; retain an adequate result | Nonblocking; fix straightforward nits alongside necessary repairs only |

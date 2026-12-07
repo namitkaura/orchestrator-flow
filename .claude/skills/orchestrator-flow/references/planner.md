@@ -22,7 +22,7 @@ If information is unavailable, record the gap, suggest concrete options and cont
 
 ## Author in dependency order
 
-Draft the current artifact from available input before asking broad clarification questions. Before returning it for approval, judge whether the decisions needed at that stage are resolved well enough for the assigned Coder to implement and verify the intended outcome. Investigate consequential gaps and propose a resolution through the existing clarification process. Treat a choice as consequential when it can materially change behavior, architecture, interoperability, data meaning, resource use, evidence or acceptance. A complete requirements draft does not authorize dependent design or tasks before approval. Return the draft and any questions to Orchestrator. Resolve consequential questions for that artifact and obtain its approval before dependent work.
+Draft the current artifact from available input before asking broad clarification questions. Before returning it for approval, judge whether the decisions needed at that stage are resolved well enough for the assigned Coder to implement and verify the intended outcome. Use `assurance.md` to identify consequential gaps, investigate them and propose a resolution through the existing clarification process. A complete requirements draft does not authorize dependent design or tasks before approval. Return the draft and any questions to Orchestrator. Resolve consequential questions for that artifact and obtain its approval before dependent work.
 
 A genuine blocker before any artifact exists may return an incremental wrapper with null artifacts and `checkpoint_commit: null`, specific questions and established decisions. It establishes no approval or review readiness and needs no invented artifact or empty commit. Preserve the normal draft-first rule for ordinary clarification.
 
@@ -54,7 +54,7 @@ Content version: 1
 
 Use deterministic EARS criteria for required behavior, numbered within each requirement. Preserve actual user intent, observable results, constraints and unaffected behavior. Optional hardening does not automatically become a requirement. Address every recorded user behavior change unless explicitly superseded. Return requirements for separate approval before dependent design work.
 
-Keep requirements at the level of observable behavior, scope, constraints and acceptance. Resolve consequential technical decisions in design and leave equivalent private implementation techniques to Coder. Scale the detail to the feature’s risk and complexity and the assigned Coder’s capabilities.
+Define observable behavior, scope, constraints, relevant edge cases and acceptance in requirements. Resolve consequential technical decisions in design and leave equivalent private implementation techniques to Coder. Scale the detail to the feature’s risk and complexity and the assigned Coder’s capabilities.
 
 ### Design
 

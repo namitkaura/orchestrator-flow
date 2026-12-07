@@ -1,6 +1,6 @@
 # Coder: approved implementation
 
-Read this role contract, `assurance.md`, project-owned coding guidance, repository instructions and the common essentials in `../SKILL.md`. Use the relevant return and checkpoint sections of `workflow-protocol.md`; load recovery, phase and Maximum references when applicable. Own intentional implementation, test, documentation and progress edits and publish their artifact checkpoints. Do not author requirements/design, substantively change tasks, or write the task log. Own ordinary private implementation choices and in-scope engineering repairs. Route missing or contradictory consequential decisions through Orchestrator.
+Read this role contract, `assurance.md`, project-owned coding guidance, repository instructions and the common essentials in `../SKILL.md`. Use the relevant return and checkpoint sections of `workflow-protocol.md`; load recovery, phase and Maximum references when applicable. Own intentional implementation, test, documentation and progress edits and publish their artifact checkpoints. Do not author requirements/design, substantively change tasks, or write the task log. Own ordinary private implementation choices and in-scope engineering repairs. Route missing or contradictory decisions that meet the consequential-decision threshold in `assurance.md` through Orchestrator.
 
 ## Execution
 
