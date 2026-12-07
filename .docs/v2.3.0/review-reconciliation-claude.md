@@ -41,3 +41,20 @@ That feature flag does not appear in the local Codex configuration or in the rep
 | Development suite, Windows skill venv | 231 tests passed, including runtime parity and linked-resource tests. |
 | Link modes | VERSION and templates are mode `120000` in both v2 integrations. |
 | Retained fixture | Still at `42f48901`, clean and unaltered. |
+
+## Final targeted corrections
+
+This section adds a focused check of `1ed0539186663d9283426ff6ada09213cb456a53`, which changed 15 Markdown files since `ae48bdc`. It is not a broader release review.
+
+**Status: accepted. Recommendation: GO.**
+
+- **Reporting corrections.** All 14 passages now use the same threshold: the producer corrects a reporting defect in the same assignment before the dependent gate "when necessary for validation or reliable use of the handoff". Harmless reporting imperfections are nonblocking. The 14 passages are seven references in each integration: the four role contracts, `orchestrator.md`, `workflow-protocol.md` and `workflow-recovery.md`. None of the old "small missing path, unclear summary" wording remains. Each passage was edited in place, and no shared section was introduced.
+- **Native and authenticity details.** Claude's `orchestrator.md`, `workflow-protocol.md` and `workflow-recovery.md` keep the instruction to correct through SendMessage to the same agent. Both `orchestrator.md` files and both `workflow-protocol.md` files state that harmless imperfections stay in the authentic recorded return. Both protocols now say to resolve validator refusals before dependent work.
+- **Recording errors.** These remain the Orchestrator's responsibility, through the unchanged recovery paragraphs. Claude's recovery reference says the recorder's own refusals are not producer failures. Codex's assigns `recording_error` to the Orchestrator.
+- **Everything else is unchanged.** The no-failure-event, no-attempt-increment and no-retest treatment stays as it was, as do the bounded-recovery sentences.
+- **Runbook note.** It records the validated thread settings as the tested configuration: `workspace-write`, the fixture parent as a writable root, network access disabled, `on-request` approvals and `features.multi_agent_v2`. It states that the flag's necessity is unverified.
+- **Checks.**
+  - Local and remote tips are both at `1ed0539`.
+  - `git diff --check` is clean.
+  - Only Markdown files changed.
+  - 231 tests passed in 208 seconds with the Windows skill venv.
