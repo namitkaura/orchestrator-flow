@@ -133,10 +133,10 @@ These keep their committed integrations and the entry points in the table above:
 
 These reusable templates apply to all four platforms:
 
-- [Proposal template](templates/proposal-template.md): feature or improvement intent, rationale, settled decisions and important constraints.
-- [Bug-report template](templates/bugreport-template.md): observed failure, reproduction, expected correction and relevant preservation boundaries, without requiring a speculative diagnosis.
+- [Proposal template](templates/proposal-template.md): feature or improvement intent, desired behavior, the rationale for consequential changes and constraints, and settled decisions.
+- [Bug-report template](templates/bugreport-template.md): observed failure, reproduction, expected correction and relevant preservation boundaries, with concise rationale where the intent is not obvious, without requiring a speculative diagnosis.
 
-Each is self-contained, with visible authoring guidance and section expectations, so no earlier document is needed as a style reference. Copy the appropriate template into a completed document in the consuming repository, following its conventions for where artifacts go; don't overwrite the template itself. Remove the template-version line, authoring guidance, examples, instructional text and placeholders, keep the applicable outline, and scale the detail to the work. Each template's integer template version, now 2, advances only when its authoring contract changes, independently of the other template, the workflow version, product releases and spec content versions.
+Each is self-contained, with visible authoring guidance and section expectations, so no earlier document is needed as a style reference. Copy the appropriate template into a completed document in the consuming repository, following its conventions for where artifacts go; don't overwrite the template itself. Remove the template-version line, authoring guidance, examples, instructional text and placeholders, keep the applicable outline, and scale the detail to the work. Each template's integer template version advances only when its authoring contract changes, independently of the other template, the workflow version, product releases and spec content versions.
 
 ### Start a feature
 

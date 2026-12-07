@@ -1,12 +1,13 @@
 # Proposal: [Name of the feature or improvement]
 
-Template version: 2
+Template version: 3
 
 ## Authoring Guidance — Remove from the Completed Proposal
 
 This template defines a standalone input to Orchestrator Flow planning. Use it without requiring a previous proposal as a style guide.
 
 - Write for someone who can inspect the repository but has not seen the conversation. Explain the current problem, intended outcome, established decisions, and important rationale.
+- **Explain why as well as what.** For every consequential change, decision, constraint or exclusion, explain the problem it solves, the outcome it protects or the practical trade-off that motivates it. Give agents enough understanding of the underlying objective to exercise sound engineering judgment when implementation details are ambiguous or unforeseen circumstances arise. Place concise rationale alongside the relevant requirement, not in a detached section or a mandatory explanation for every trivial detail. The objective should guide open implementation choices without overriding settled requirements or inventing new scope.
 - Preserve the title prefix and the four document sections below. Descriptive `###` subheadings are allowed and encouraged within any section when they improve readability or separate distinct topics. Use numbered subsections under Proposed Solution for substantial proposals.
 - Use `##` for the main document sections, `###` for distinct topics, and `####` for meaningful subdivisions within a topic. Keep related details under their owning topic and do not skip heading levels. Prefer paragraphs or bullets when a separate subsection adds little value, and prefer restructuring over nesting deeper than `####`. If headings are numbered, keep numbering consistent with the hierarchy, such as `### 4. Implement the provider adapter` followed by `#### 4.1 Preserve catalogue breadth`. No particular nesting depth is required.
 - Scale detail to the change. A small improvement can be a few paragraphs; a substantial change may need several subsections. Do not invent scope, hardening requirements, abstractions, or unanswered questions to fill the template.
@@ -34,27 +35,27 @@ Consider, where relevant:
 
 ## Proposed Solution
 
-[Briefly explain the overall approach and intended outcome. Make the proposal actionable enough for Planner to derive requirements, design, and tasks, while identifying technical choices that remain open.]
+[Briefly explain the overall approach, intended outcome, and why this approach addresses the problem. Make the proposal actionable enough for Planner to derive requirements, design, and tasks, while identifying technical choices that remain open. For each consequential change, carry the relevant motivation into its own subsection so the reader need not infer why it is required from the general problem statement.]
 
 **Authoring considerations — remove from the completed proposal:** Use descriptive `###` subsections for the concrete changes in substantial proposals, following the adaptable structure below. A small proposal may need only a paragraph. Address the following within the relevant change subsections; these are coverage prompts, not a mandatory set of headings:
 
 - **Behavior and scope:** Describe what users or consuming systems will be able to do, including important inputs, outputs, state changes, and representative examples.
-- **Decisions and rationale:** State settled choices and explain why consequential constraints or tradeoffs apply. Mark a recommendation as a recommendation if the user has not decided it.
+- **Decisions and rationale:** State settled choices and explain why they were made, what outcome each consequential requirement or constraint serves, and why material trade-offs are acceptable. Distinguish the objective from one possible implementation so agents can resolve ambiguity in service of the intended outcome. Mark a recommendation as a recommendation if the user has not decided it.
 - **Preservation boundaries:** Identify existing behavior, interfaces, data, compatibility guarantees, or historical areas that must remain unchanged.
 - **Configuration:** Specify already-decided names, allowed values, defaults, and behavior for missing or invalid values. Use a table when several cases need comparison; flag unresolved policy rather than inventing it.
 - **Failure and recovery:** Explain meaningful failure outcomes and recovery expectations. Identify operations needing explicit authorization where relevant, without treating the proposal itself as authorization to perform them.
 - **Technical constraints:** Include established architecture, ownership, integration, or data constraints. Do not prescribe speculative modules or implementation mechanics merely to make the proposal look detailed.
 - **Documentation:** Identify the durable guidance users or maintainers will need and known documentation locations that must change.
 - **Verification expectations:** Describe the outcomes and regressions that need evidence, plus established repository checks where known. Leave the detailed test plan and task sequence to planning; keep expectations proportional to the change and agreed assurance.
-- **Non-goals:** Explicitly exclude plausible adjacent work that could otherwise expand the scope. For larger proposals, finish the solution with a dedicated non-goals subsection.
+- **Non-goals:** Explicitly exclude plausible adjacent work that could otherwise expand the scope, explaining consequential exclusions where the reason is not evident. For larger proposals, finish the solution with a dedicated non-goals subsection.
 
-Specificity example, for style only:
+Specificity and rationale example, for style only:
 
 > Vague: "Handle provider errors gracefully."
 >
-> Concrete: "If the provider times out, preserve the current selection and offer manual retry. Automatic retries are outside this change because manual recovery is sufficient for the intended deployment."
+> Concrete, with intent: "If the provider times out, preserve the current selection and offer manual retry so the user can recover without losing their work. Automatic retries are outside this change because manual recovery is sufficient for the intended deployment."
 
-[Use the same degree of specificity for the actual feature; do not copy the example's product decisions into it.]
+[Use the same degree of specificity and intent-oriented explanation for the actual feature; do not copy the example's product decisions into it. A short, meaningful reason is usually sufficient.]
 
 ### 1. [First concrete change or capability]
 
@@ -70,7 +71,7 @@ Specificity example, for style only:
 
 ### Non-goals
 
-[Identify plausible adjacent work that is explicitly outside scope. For larger proposals, retain this as the final solution subsection, continuing the numbering if used. For a small proposal, state relevant exclusions alongside the solution instead if clearer.]
+[Identify plausible adjacent work that is explicitly outside scope and explain why excluding it matters where not already clear. For larger proposals, retain this as the final solution subsection, continuing the numbering if used. For a small proposal, state relevant exclusions alongside the solution instead if clearer.]
 
 ## Questions
 
