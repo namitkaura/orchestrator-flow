@@ -59,9 +59,24 @@ Each v2 integration's VERSION and templates link checks must pass. Resource test
 
 Run this single disposable feature only when explicitly requested. The controller uses genuine native Orchestrator sessions and supplies the user decisions at their actual gates. This procedure is independent of the release proposal, ordinary test discovery, CI and the twelve-case live kit.
 
+### Recommended model and effort settings for future runs
+
+| Host | Model | Reasoning effort |
+| --- | --- | --- |
+| Codex, including the fresh return session | GPT-6.2 Sol (`gpt-6.2-sol`) | Medium |
+| Claude Code | Sonnet (`sonnet`) | Medium |
+
+Prefer **High** reasoning effort for Luna delegates. Use **Extra High** or **Maximum** when the assignment warrants deeper reasoning and the native client supports that effort for the selected model. Economize primarily by choosing a capable, lower-cost model. Give each delegate enough reasoning effort for its work.
+
+All model and effort settings are configurable. These recommendations apply to the opt-in test. Select the actual settings before launch and use the applicable native controls and recorded workflow decisions for later changes.
+
+### Settings used in the successful validation
+
+The successful recovery and both host transitions used GPT-6.2 Sol at Medium for the Codex Orchestrators and Sonnet at Medium for the Claude Code Orchestrator. The demonstrated delegates included GPT-6 Luna at Low for the recovered Planner and Coder, GPT-5.6 Luna at Low for the Reviewer, and Haiku at Low for the Claude Code Planner and Architect. The validation evidence covers those actual assignments. [Native validation record](../.docs/v2.3.0/candidate-validation.md#recovery-of-the-same-disposable-feature)
+
 ### Preflight and setup
 
-1. Use both local clients with their existing first-party sign-ins, Python with the helper requirements, the Claude skill venv, and Git that can publish to a local bare remote. Use a disposable parent accessible to both native clients. Choose Basic Assurance and the least expensive suitable model and lowest practical supported effort for each host's Orchestrator, leads and helpers. Choose the actual settings before launching and change them only through the applicable native controls and recorded workflow decisions. The command placeholders represent those choices.
+1. Use both local clients with their existing first-party sign-ins, Python with the helper requirements, the Claude skill venv, and Git that can publish to a local bare remote. Use a disposable parent accessible to both native clients. Choose Basic Assurance for this fixture. The model and effort placeholders in the invocation examples represent the settings selected for the run.
 2. Confirm Codex's existing installed skill resolves to this checkout. After setup, confirm the fixture's Claude skill resolves to this checkout and the copied Claude agents match its definitions. Resolve the skill directory before checking its linked VERSION and helper paths, especially through a Windows junction. Each session should identify the resolved skill path, version and interpreter before its first dependent action. Check that the native client supports a fresh local session, separate user turns with the selected settings, and a clean exit when idle. Confirm local bare-remote access before delegating work. A standalone Codex CLI started inside Desktop on Windows can inherit an incompatible packaged-Core launch selector. See the [previous controlled diagnosis](../.docs/v2.2.0/codex-hosted-validation.md#earlier-windows-launch-context-investigation).
 3. Create the fixture from this checkout.
 
