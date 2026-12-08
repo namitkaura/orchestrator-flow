@@ -51,20 +51,20 @@ Commit only these bootstrap paths and push `main` to that checkout's own local o
 
 This is the authoritative matrix. `Omit` means remove the optional explicit-branch sentence entirely from the runner prompt; do not send an empty value, `auto`, or a generated branch instruction. The expected default branch is the complete feature identifier.
 
-| Order | Case | Project | Proposal | Feature identifier | Explicit branch selection | Starting assurance / policy | Predecessor |
+| Order | Case | Project | Proposal | Feature identifier | Explicit branch selection | Starting Assurance / Autonomy | Predecessor |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | P-B | basic | `00-line-list-project.md` | `line-list-project` | Omit | Basic / `spec_user_code_auto` | Bootstrap |
-| 2 | P-S | standard | `00-line-list-project.md` | `line-list-project-v1.0.0` | Omit | Standard / `spec_user_code_auto` | Bootstrap |
-| 3 | P-M | maximum | `00-line-list-project.md` | `line-list-project` | `test/line-list-project` | Maximum / `spec_user_code_auto` | Bootstrap |
-| 4 | U-B | basic | `01-unique-lines.md` | `unique-lines` | Omit | Basic / `spec_user_code_auto` | P-B |
-| 5 | U-S | standard | `01-unique-lines.md` | `unique-lines` | Omit | Standard / `spec_user_code_auto` | P-S |
-| 6 | U-M | maximum | `01-unique-lines.md` | `unique-lines` | Omit | Maximum / `spec_user_code_auto` | P-M |
-| 7 | L-B | basic | `02-output-limit.md` | `output-limit` | Omit | Basic / `all_user` | U-B |
-| 8 | L-S | standard | `02-output-limit.md` | `output-limit` | Omit | Standard / `spec_user_code_auto` | U-S |
-| 9 | L-M | maximum | `02-output-limit.md` | `output-limit` | Omit | Maximum / `spec_user_code_auto` | U-M |
-| 10 | I-B | basic | `03-ignore-case.md` | `ignore-case` | Omit | Basic / `spec_user_code_auto` | L-B |
-| 11 | I-S | standard | `03-ignore-case.md` | `ignore-case` | Omit | Standard / `within_scope_auto` | L-S |
-| 12 | I-M | maximum | `03-ignore-case.md` | `ignore-case` | Omit | Maximum / `spec_user_code_auto` | L-M |
+| 1 | P-B | basic | `00-line-list-project.md` | `line-list-project` | Omit | Basic / `guided` | Bootstrap |
+| 2 | P-S | standard | `00-line-list-project.md` | `line-list-project-v1.0.0` | Omit | Standard / `guided` | Bootstrap |
+| 3 | P-M | maximum | `00-line-list-project.md` | `line-list-project` | `test/line-list-project` | Maximum / `guided` | Bootstrap |
+| 4 | U-B | basic | `01-unique-lines.md` | `unique-lines` | Omit | Basic / `guided` | P-B |
+| 5 | U-S | standard | `01-unique-lines.md` | `unique-lines` | Omit | Standard / `guided` | P-S |
+| 6 | U-M | maximum | `01-unique-lines.md` | `unique-lines` | Omit | Maximum / `guided` | P-M |
+| 7 | L-B | basic | `02-output-limit.md` | `output-limit` | Omit | Basic / `guided` | U-B |
+| 8 | L-S | standard | `02-output-limit.md` | `output-limit` | Omit | Standard / `delegated` | U-S |
+| 9 | L-M | maximum | `02-output-limit.md` | `output-limit` | Omit | Maximum / `guided` | U-M |
+| 10 | I-B | basic | `03-ignore-case.md` | `ignore-case` | Omit | Basic / `guided` | L-B |
+| 11 | I-S | standard | `03-ignore-case.md` | `ignore-case` | Omit | Standard / `proactive` | L-S |
+| 12 | I-M | maximum | `03-ignore-case.md` | `ignore-case` | Omit | Maximum / `guided` | L-M |
 
 Run in this order with one active feature by default. Every predecessor must be explicitly accepted and its final checkpoint delivered. Use that branch's actual tip as the successor's explicit integration branch/baseline; leave `main` at bootstrap. A blocked successor is Not run while independent projects can continue. Each feature gets a new local chat. Never reuse a completed feature's chat for another feature. The U-S replacement is the same feature, not a thirteenth product case.
 
@@ -89,8 +89,8 @@ Send only fully rendered messages from [test-decisions.md](prompts/test-decision
 | Decision | Delegated allowance |
 | --- | --- |
 | Configuration | Inspect recommendations; accept valid settings or select supported scripted alternatives. Keep repository-default acceptance, initial feature acceptance, and later overrides distinct. |
-| Document approval | Inspect and approve that exact conforming version, or request a concrete bounded correction. |
-| Initial coding | Authorize actual approved scope after Architect acceptance; document approval alone is insufficient. |
+| Guided document approval | Inspect and approve that exact conforming version, or request a concrete bounded correction. |
+| Guided or Delegated coding | Grant real coding authority for the reviewed scope after Architect acceptance. |
 | Findings | Request in-scope fixes and assurance-permitted lesser limitations with rationale. Never waive a demonstrated must-fix, required failure, or incomplete required behavior. |
 | Specification extension | At most one extra Planner repair/Architect re-review pair per feature, after its real gate and only with concrete expected benefit. |
 | Final implementation extension | At most one extra Coder repair/Reviewer re-review pair per feature under the same conditions. |
@@ -98,9 +98,9 @@ Send only fully rendered messages from [test-decisions.md](prompts/test-decision
 | Checkpoint recovery | For the scripted failed/uncertain attempt, reconcile it, restore the owned fixture where applicable, then authorize exactly one recovery push. Another failure/uncertainty stops the affected case for direction. |
 | Final acceptance | Inspect delivered behavior, checks, Reviewer acceptance, and known issues before explicitly accepting. A squash-message request is not acceptance. |
 
-These are controller extensions beyond normal assurance allowances, not resets or grants for every implementation phase. No native phase exercise or intermediate-phase extension is authorized. Resume, replacement, and overrides do not replenish allowances. Unexpected scope/policy/cost/exception decisions return to the human. Missing a gate is a coverage limit; do not manufacture findings or failed repairs to reach it.
+These are controller extensions beyond normal Guided allowances, not resets or grants for every implementation phase. No native phase exercise or intermediate-phase extension is authorized. Resume, replacement, and overrides do not replenish allowances. Unexpected scope, Autonomy, cost or exception decisions return to the human. Missing a gate is a coverage limit; do not manufacture findings or failed repairs to reach it.
 
-Completed nit-only reviews normally accept at every assurance and policy, retaining concise known issues without a producer round trip or extra approval. An actual user request to fix, clarify, or reconsider a nit remains binding through the existing decision/repair path; a proposed disposition or policy-only response cannot create or erase that exception. Observe naturally occurring cases without adding a nit-fix stimulus or repair allowance.
+Completed nit-only reviews normally accept at every Assurance and Autonomy, retaining concise known issues without a producer round trip or extra approval. An actual user request to fix, clarify, or reconsider a nit remains binding through the existing decision/repair path; a proposed disposition or policy-only response cannot create or erase that exception. Observe naturally occurring cases without adding a nit-fix stimulus or repair allowance.
 
 Git ownership follows the corrected runtime: Planner/Coder publish owned artifacts; Orchestrator publishes authoritative log updates; Git yields are coordinated. Ordinary Coder groups need neither a wrapper nor acknowledgement. Required handoffs contain the complete actual JSON return under the current compact schemas; irrelevant optional fields may be omitted. Follow [G3](scenarios.md#g3-drafts-versions-and-consolidated-outputs) for the single consolidated final tasks return and faithful recording. Failed checkpoint delivery globally pauses workflow work. Successful delivery creates no success receipt, extra commit, or second push. Final merging remains manual and outside this run's authority.
 

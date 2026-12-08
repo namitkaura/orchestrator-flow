@@ -28,9 +28,9 @@ def validate_workspace(state, workspace):
     def artifact_checkpoint_ref(repo, log, commit, name):
         key = (commit, name)
         if key not in locations:
-            locations[key] = checkpoint_ref(repo, log, commit, name)
+            locations[key] = checkpoint_ref(repo, state.raw_log, commit, name)
         return locations[key]
-    checkpoints = {c["commit"]: c for c in workflow_checkpoints(workspace, state.log, allow_pending=True)}
+    checkpoints = {c["commit"]: c for c in workflow_checkpoints(workspace, state.raw_log, allow_pending=True)}
     validate_relocations(state, workspace, checkpoints)
     branch = state.log["branch_context"]
     remote = git(workspace, "ls-remote", "--exit-code", branch["remote"], "refs/heads/" + branch["feature_branch"], check=False)
@@ -47,7 +47,11 @@ def validate_workspace(state, workspace):
             require(checkpoint["invocation"]["trigger_event_id"] == wrapper["context"]["trigger_event_id"] and
                     checkpoint["invocation"]["attempt"] <= wrapper["context"]["attempt"], "Changed artifacts belong to another invocation")
         if checkpoint["invocation"]["trigger_event_id"] == wrapper["context"]["trigger_event_id"]:
-            start = state.entries[wrapper["context"]["trigger_event_id"]]
+            trigger = wrapper["context"]["trigger_event_id"]
+            start = next((prior for prior in reversed(state.entries.values())
+                          if int(prior["id"]) < int(entry["id"]) and
+                          prior.get("details", {}).get("continuation_ref", {}).get("event_id") == trigger),
+                         state.entries[trigger])
             require(checkpoint["phase_id"] == work_scope(start["details"]).get("phase_id"), "Artifact belongs to another assignment phase")
         require(tip and git(workspace, "merge-base", "--is-ancestor", commit, tip, check=False).returncode == 0,
                 "Artifact handoff checkpoint has not been established as published")
@@ -86,7 +90,10 @@ def validate_workspace(state, workspace):
             continue
         wrapper = entry["change_wrapper"]
         scope = work_scope(wrapper)
-        task_ids = next(p["task_ids"] for p in state.phases if p["id"] == scope["phase_id"]) if scope["kind"] == "phase" else None
+        task_ids = None
+        if scope["kind"] == "phase":
+            plan = state.entries[scope["plan_ref"]["event_id"]]["spec_change_wrapper"]
+            task_ids = next(p["task_ids"] for p in plan["implementation_phases"] if p["id"] == scope["phase_id"])
         path = workspace / state.log["tasks_ref"]
         completed = git(workspace, "show", wrapper["checkpoint_commit"] + ":" + artifact_checkpoint_ref(workspace, state.log, wrapper["checkpoint_commit"], "tasks")).stdout
         check_task_completion(path, wrapper["task_progress"], task_ids, text=completed)
@@ -252,6 +259,38 @@ def record_handoff(path, native_return, workspace=None):
     return candidate
 
 
+def append_entry(path, entry, workspace=None):
+    """Record a non-wrapper event with derived status and effective configuration."""
+    path = Path(path)
+    before = path.read_bytes()
+    previous = json.loads(before.decode("utf-8-sig"))
+    try:
+        require(isinstance(entry, dict) and set(entry) == {"actor", "requestor", "event", "details"},
+                "An entry supplies exactly actor, requestor, event and details")
+        state = replay(previous)
+        previous_config = deepcopy(state.config)
+        derived = {**deepcopy(entry), "id": str(len(previous["history"]) + 1),
+                   "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+        state.append(derived, derive_status=True)
+        candidate = deepcopy(previous)
+        candidate["history"].append(derived)
+        candidate["status"] = state.status
+        for setting in ("assurance_level", "capability", "autonomy_level"):
+            if state.config.get(setting) != previous_config.get(setting):
+                candidate[setting] = deepcopy(state.config[setting])
+        if derived["event"] == "feature-relocated":
+            candidate["feature_dir"] = state.directory
+            for name in ("requirements", "design", "tasks", "task_log"):
+                candidate[name + "_ref"] = state.directory + "/" + name + (".json" if name == "task_log" else ".md")
+        state = replay(candidate, previous=previous)
+        if workspace:
+            validate_workspace(state, Path(workspace))
+    except (ValidationError, ValueError, TypeError, KeyError) as exc:
+        raise HandoffError("invalid_entry", str(exc)) from exc
+    write_verified_log(path, before, previous, candidate)
+    return candidate
+
+
 def write_verified_log(path, before, previous, candidate):
     encoded = (json.dumps(candidate, ensure_ascii=True, indent=2) + "\n").encode("utf-8")
     staged = None
@@ -274,9 +313,10 @@ def write_verified_log(path, before, previous, candidate):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=("task-log", "repository-config", "spec-change-wrapper", "spec-review-wrapper", "change-wrapper", "review-wrapper", "resume-action", "record-handoff", "advance-version"))
+    parser.add_argument("kind", choices=("task-log", "repository-config", "spec-change-wrapper", "spec-review-wrapper", "change-wrapper", "review-wrapper", "resume-action", "record-handoff", "append-entry", "advance-version"))
     parser.add_argument("path", help="JSON file, or - for the actual JSON return on stdin")
     parser.add_argument("--previous", type=Path, help="Validate append-only history against the preceding log")
+    parser.add_argument("--new", action="store_true", help="Strictly validate a newly initialized task log")
     parser.add_argument("--workspace", type=Path, help="Also check current spec versions/history and consolidated task completion")
     parser.add_argument("--observations", help="Read-only delivery/invocation observations; file or - for stdin")
     parser.add_argument("--log", type=Path, help="Authoritative log to write; record-handoff only")
@@ -285,8 +325,10 @@ def main(argv=None):
     try:
         require(not (args.path == "-" and args.observations == "-"), "Cannot consume stdin twice")
         require(str(args.previous) != "-", "--previous must identify the authoritative log file")
-        require((args.log is not None) == (args.kind == "record-handoff"), "--log is required only for record-handoff")
-        require(args.kind != "record-handoff" or not (args.previous or args.observations), "record-handoff reads its previous log directly")
+        writer = args.kind in {"record-handoff", "append-entry"}
+        require((args.log is not None) == writer, "--log is required for an explicit writer")
+        require(not writer or not (args.previous or args.observations), "Writers read the preceding log directly")
+        require(not args.new or args.kind == "task-log" and not args.previous, "--new is for initializing a task log")
         require(args.invocation is None or args.kind == "advance-version", "--invocation is only for advance-version")
         if args.kind == "advance-version":
             require(args.path != "-" and args.workspace and not (args.previous or args.observations),
@@ -297,13 +339,13 @@ def main(argv=None):
                 print("CURRENT: workflow version already matches the installation")
             return 0
         value = read_json(args.path)
-        if args.kind == "record-handoff":
-            record_handoff(args.log, value, args.workspace)
-            print("RECORDED: verified native handoff; checkpoint delivery is still required")
+        if writer:
+            (record_handoff if args.kind == "record-handoff" else append_entry)(args.log, value, args.workspace)
+            print("RECORDED: verified event; checkpoint delivery is still required")
             return 0
         if args.kind in {"task-log", "resume-action"}:
             previous = read_json(args.previous) if args.previous else None
-            state = replay(value, previous=previous)
+            state = replay(value, previous=previous, new=args.new)
             if args.workspace:
                 validate_workspace(state, args.workspace)
             if args.kind == "resume-action":

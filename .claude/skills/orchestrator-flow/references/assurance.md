@@ -20,7 +20,7 @@ Treat workflow deviations without material impact on the outcome, required evide
 | Follow-up | Focused repair verification, expanding when evidence/consequences warrant | Impact-based focused, affected or full review | Fresh comprehensive re-review on each required pass |
 | Should-fix | Weigh practical benefit, likelihood, consequence and total workflow cost | Stronger presumption toward fixing | Fix unless concretely risky/scope-expanding; justify deferral |
 | Nit | Nonblocking; derive deferral without another producer/user pass | Nonblocking; retain an adequate result | Nonblocking; fix straightforward nits alongside necessary repairs only |
-| More repair cycles | User decision before cycle 2 | User decision before cycle 3 | Existing rigorous loop and stalled-loop safeguards |
+| More repair cycles in Guided | User decision before cycle 2 | User decision before cycle 3 | Existing rigorous loop and stalled-loop safeguards |
 | Research continuity | Check relevant sources/assumptions; reuse valid evidence; repeat affected/incomplete work | Same rule | Actively revalidate decision-critical observations and conclusions even when sources appear unchanged |
 
 `must_fix` blocks acceptance unless the user explicitly dispositions it under policy with rationale. Orchestrator never waives it independently. Keep the factual finding in history. At Maximum, time/priority alone is not a justified deferral. At lower assurance, a possible improvement is not automatically a completion requirement. Lower-level producers may record that the current result is adequate rather than fix every easy nit.
@@ -41,9 +41,9 @@ Basic normally starts focused and expands with practical consequences. Maximum i
 
 Review scope describes the work covered. Assurance governs depth, evidence and remediation. Consider relevant qualities of the intended system, such as security, performance, observability, maintainability, usability and accessibility. Use evidence from the actual review and any still-applicable prior work to bound conclusions. For consequential operational readiness, assess whether the combined evidence covers the relevant integrated behavior, prerequisites and risks.
 
-Count a cycle only after a producer repair and the corresponding completed re-review. Initial reviews, interim checkpoints and invocation retries do not count. Spec and implementation have separate counts. At the limit, if more repair is needed, present remaining findings and the expected value of more work, then obtain continuation, permitted deferral, scope or assurance direction. Acceptance does not trigger an unnecessary pause. A generic continue grants one more cycle, not a reset. Preserve counts across settings/model/context changes.
+A completed repair and its re-review count once, separately for specification, implementation and intermediate phases. In Guided, a generic authorization to continue grants one additional cycle. Preserve counts across context and settings changes. A user-authorized re-entry opens a fresh Guided allowance for that loop.
 
-Also detect the same must-fix identities across two reviews without meaningful progress, and more than three revision cycles without status improvement. Review outputs identify whether meaningful progress occurred; do not equate a new wrapper/checkpoint ID with a repair. Summarize attempts and unchanged blockers and obtain direction. Existing explicit finding decisions can be reused; do not pretend they were newly granted.
+Repeated findings and a lack of meaningful progress call for reassessment. Guided retains deterministic stall gates. Delegated and Proactive use findings, progress and expected value to choose a different approach or take a genuine decision to the user. Settled user limits and acceptance standards remain binding.
 
 ## Evidence and interruptions
 
@@ -55,7 +55,7 @@ A fresh Maximum review means doing the full required review work, not starting a
 
 Review necessity depends on all applicable accepted evidence at the required stage, not the last override. Unchanged Maximum evidence survives Maximum → Standard → Maximum; log and checkbox-only changes do not invalidate content evidence. Compare actual assurance, reviewed scope/versions/commit, later changes, sources/assumptions and decisions. If applicability cannot be established from existing records, delegate a bounded assessment and record `review-evidence-assessed` only when it affects a gate. It cannot invent higher assurance, replace mandatory review of changed work, or grant acceptance. Stage gaps remain independent, including in-flight lower-assurance returns.
 
-Each nonfinal phase has its own completed repair/re-review count (one at Standard, two at Maximum), separately from the final Basic one-cycle, Standard two-cycle and Maximum rigorous-loop policy. Preserve counts through replacement, interruption, override and returns to unresolved phases. Initial passes, retries and artifact checkpoints do not consume cycles. Basic needs no intermediate Reviewer assignment; higher assurance resolves the recorded stage assignment before dispatch. Only the last Coder owns final integration and all final-review repairs.
+Keep completed repair/re-review counts per stage. Guided enforces one Basic or two Standard cycles and the existing stall safeguards. Delegated and Proactive use history as a proportionality signal. Assurance still governs evidence and acceptance, including intermediate and whole-feature reviews.
 
 ## Acceptance and useful test execution
 

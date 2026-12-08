@@ -103,7 +103,7 @@ cd "$SCRATCH/line-list" && claude --permission-mode auto
 1. **Start.** The startup check reports a supported version from the Claude Code CLI and a healthy venv, and no confirmation question appears.
 2. **Setup.** It asks only for repository defaults and the feature configuration, and never asks the proposal's letter-case question. Before asking you to accept, the recommendation shows:
    - a reason for each choice
-   - the review policy
+   - the effective Autonomy (Guided for this gate exercise)
    - how short model names resolve
 
    Say "check the terminal" before answering. Accept Basic.
@@ -171,3 +171,5 @@ Inspect read-only and structure first. Record what the records show, not their b
 ## Verdicts
 
 Record each check as Pass, Fail, Unverified or Not run, as defined in [common/README.md](../common/README.md#verdicts).
+
+Use Guided explicitly for steps that exercise document approvals. In Delegated, allow consolidated planning and respond at the post-Architect coding gate. In Proactive, respond at final acceptance after genuine independent review.

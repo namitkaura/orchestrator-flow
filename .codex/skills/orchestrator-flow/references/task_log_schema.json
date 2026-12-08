@@ -43,8 +43,8 @@
     "capability": {
       "$ref": "urn:orchestrator-flow:common#/$defs/capability"
     },
-    "review_disposition_policy": {
-      "$ref": "urn:orchestrator-flow:common#/$defs/policy"
+    "autonomy_level": {
+      "$ref": "urn:orchestrator-flow:common#/$defs/autonomy"
     },
     "branch_context": {
       "$ref": "urn:orchestrator-flow:common#/$defs/branch"
@@ -371,7 +371,7 @@
                 ]
               },
               "event": {
-                "const": "user-change-requested"
+                "const": "stage-reentry-requested"
               },
               "details": {
                 "type": "object",
@@ -380,6 +380,9 @@
                   "request": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "target": {
+                    "enum": ["Planner", "Architect", "Coder", "Reviewer"]
                   },
                   "earliest_artifact": {
                     "enum": [
@@ -398,7 +401,7 @@
                 },
                 "required": [
                   "request",
-                  "earliest_artifact",
+                  "target",
                   "references"
                 ]
               }
@@ -560,6 +563,9 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
+                  "reentry_ref": {
+                    "$ref": "urn:orchestrator-flow:common#/$defs/reference"
+                  },
                   "source_ref": {
                     "$ref": "urn:orchestrator-flow:common#/$defs/reference"
                   },
@@ -656,6 +662,9 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
+                  "reentry_ref": {
+                    "$ref": "urn:orchestrator-flow:common#/$defs/reference"
+                  },
                   "source_ref": {
                     "$ref": "urn:orchestrator-flow:common#/$defs/reference"
                   },
@@ -842,6 +851,15 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
+                  "reentry_ref": {
+                    "$ref": "urn:orchestrator-flow:common#/$defs/reference"
+                  },
+                  "delegation_ref": {
+                    "$ref": "urn:orchestrator-flow:common#/$defs/reference"
+                  },
+                  "continuation_ref": {
+                    "$ref": "urn:orchestrator-flow:common#/$defs/reference"
+                  },
                   "source_ref": {
                     "$ref": "urn:orchestrator-flow:common#/$defs/reference"
                   },
@@ -857,7 +875,6 @@
                 },
                 "required": [
                   "source_ref",
-                  "authorization_ref",
                   "invocation"
                 ]
               }
@@ -927,6 +944,9 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
+                  "delegation_ref": {
+                    "$ref": "urn:orchestrator-flow:common#/$defs/reference"
+                  },
                   "source_ref": {
                     "$ref": "urn:orchestrator-flow:common#/$defs/reference"
                   },
@@ -942,7 +962,6 @@
                 },
                 "required": [
                   "source_ref",
-                  "authorization_ref",
                   "invocation"
                 ]
               }
@@ -1041,13 +1060,13 @@
                           "additionalProperties": false,
                           "properties": {
                             "target": {
-                              "const": "/review_disposition_policy"
+                              "const": "/autonomy_level"
                             },
                             "previous": {
-                              "$ref": "urn:orchestrator-flow:common#/$defs/policy"
+                              "$ref": "urn:orchestrator-flow:common#/$defs/autonomy"
                             },
                             "new": {
-                              "$ref": "urn:orchestrator-flow:common#/$defs/policy"
+                              "$ref": "urn:orchestrator-flow:common#/$defs/autonomy"
                             }
                           },
                           "required": [
@@ -2318,7 +2337,6 @@
     "workflow_version",
     "assurance_level",
     "capability",
-    "review_disposition_policy",
     "branch_context",
     "status",
     "history"

@@ -272,7 +272,9 @@ def checkpoint_history(repo, log, allow_pending=False):
             # Later retries/overrides cannot retroactively authorize its writer.
             recorded = checkpoint_log(repo, log, commit)["history"]
             require(recorded == log["history"][:len(recorded)], "Artifact checkpoint contains a different workflow history")
-            entry = next((e for e in recorded if e["id"] == match[1]), None)
+            entry = next((e for e in reversed(recorded) if e["id"] == match[1]
+                          or e["event"] == "coding-started" and
+                          e["details"].get("continuation_ref", {}).get("event_id") == match[1]), None)
             require(entry and entry["actor"] == match[2] and entry["event"] in {"spec-creation-started", "spec-revision-started", "coding-started", "coding-revision-started"}, "Checkpoint invocation is not a producer start")
             context = {"trigger_event_id": match[1], "role": match[2], "attempt": int(match[3])}
             failures = [e for e in recorded if e["event"] == "subagent-error" and e["details"]["invocation"]["trigger_event_id"] == match[1]]

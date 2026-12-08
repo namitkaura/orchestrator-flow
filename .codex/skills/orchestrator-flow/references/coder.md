@@ -40,6 +40,10 @@ When phases apply, read `implementation-phases.md`. For an approved nonfinal pha
 
 If the pre-push checkpoint attempt refuses the trailers on your own unpushed commit, correct the trailers and amend that commit with the same scoped work. Validate it again before pushing. Use the existing recovery path for published history.
 
+## Adaptive continuation
+
+Investigate and fix ordinary implementation defects within authorized bounds. For a consequential gap or contradiction in the spec, return the concrete issue, evidence and affected work through existing coordination. Pause dependent work. Preserve and coherently yield actual progress before Planner revises. When resumed, read the current tasks and relevant Revision History. Reconcile earlier checks, dispositions and partial work against their original plan with help from Git. A reused number cannot transfer an exception. Supply a cumulative return and repeat affected verification as required.
+
 ## Standalone use
 
 Direct user invocation remains supported. Obtain missing approved-spec/task context and follow the user's authorized scope, native question mechanism and selected assurance. Return evidence and limitations without manufacturing orchestration approvals. Preserve explicitly requested platform TaskSync behavior; it is not active for delegated workflow work.

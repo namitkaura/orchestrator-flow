@@ -14,8 +14,6 @@ back, and print a compact JSON summary. find-agent is read-only. None commits, p
 from __future__ import annotations
 
 import argparse
-from copy import deepcopy
-from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -24,7 +22,7 @@ import sys
 
 from workflow_artifacts import ValidationError, json_values_equal, require
 from workflow_protocol import replay
-from validate_orchestrator_artifacts import HandoffError, record_handoff, validate_workspace
+from validate_orchestrator_artifacts import append_entry, record_handoff
 
 WRAPPER_KEYS = ("spec_change_wrapper", "spec_review_wrapper", "change_wrapper", "review_wrapper")
 RETURN_EVENTS = {"Planner": {"spec-updated"}, "Architect": {"spec-reviewed"}, "Reviewer": {"code-reviewed"},
@@ -265,56 +263,6 @@ def already_recorded(log, value):
     return latest["id"] if latest and json_values_equal(payload(latest), value) else None
 
 
-def write_verified(path, before, previous, candidate):
-    """Write only the authoritative log, then read it back; mirrors record_handoff."""
-    encoded = (json.dumps(candidate, ensure_ascii=True, indent=2) + "\n").encode("utf-8")
-    try:
-        require(path.read_bytes() == before, "Authoritative log changed while preparing the entry")
-        path.write_bytes(encoded)
-        written = json.loads(path.read_bytes().decode("utf-8-sig"))
-        require(json_values_equal(written, candidate), "Written log differs from the validated candidate")
-        require(json_values_equal(written["history"][:-1], previous["history"]), "Written historical prefix changed")
-    except (ValidationError, ValueError, OSError) as exc:
-        raise HandoffError("recording_error", f"Do not publish: {exc}") from exc
-
-
-def append_entry(path, entry, workspace=None):
-    """Derive id, timestamp, status and effective fields for one entry; validate before writing."""
-    path = Path(path)
-    before = path.read_bytes()
-    previous = json.loads(before.decode("utf-8-sig"))
-    try:
-        require(isinstance(entry, dict) and set(entry) == {"actor", "requestor", "event", "details"},
-                "An entry supplies exactly actor, requestor, event and details")
-        state = replay(previous)
-        derived = {"id": str(len(previous["history"]) + 1), "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-                   "actor": entry["actor"], "requestor": entry["requestor"], "event": entry["event"], "details": deepcopy(entry["details"])}
-        state.append(derived, derive_status=True)
-        candidate = deepcopy(previous)
-        candidate["history"].append(derived)
-        candidate["status"] = state.status
-        candidate.update(deepcopy(state.config))
-        if derived["event"] == "feature-relocated":
-            candidate["feature_dir"] = state.directory
-            for name in ("requirements", "design", "tasks", "task_log"):
-                candidate[name + "_ref"] = state.directory + "/" + name + (".json" if name == "task_log" else ".md")
-        replay(candidate, previous=previous)
-        if workspace:
-            validate_workspace(replay(candidate), Path(workspace))
-    except (ValidationError, ValueError, TypeError, KeyError) as exc:
-        raise HandoffError("invalid_entry", str(exc)) from exc
-    write_verified(path, before, previous, candidate)
-    return candidate
-
-
-def coordination_entry(log, details):
-    state = replay(log)
-    if state.status not in {"coding_in_progress", "blocked"} or "Coder" not in state.starts:
-        raise HandoffError("recording_error", "No active Coder assignment expects a coordination report")
-    trigger = state.entries[state.starts["Coder"]["trigger_event_id"]]
-    return {"actor": "Coder", "requestor": trigger["requestor"], "event": "coding-updated", "details": details}
-
-
 def title(finding):
     first = (finding.get("description") or "").strip().splitlines()[0] if finding.get("description") else ""
     return first if len(first) <= 100 else first[:97] + "..."
@@ -397,10 +345,7 @@ def record_return(args):
     duplicate = already_recorded(log, value)
     if duplicate:
         raise RecorderError("already_recorded", f"this return is already recorded as event {duplicate}; nothing was written")
-    if "invocation" in value and "context" not in value:
-        candidate = append_entry(log_path, coordination_entry(log, value), args.workspace)
-    else:
-        candidate = record_handoff(log_path, value, args.workspace)
+    candidate = record_handoff(log_path, value, args.workspace)
     return summary(candidate, source, record, agent_id)
 
 

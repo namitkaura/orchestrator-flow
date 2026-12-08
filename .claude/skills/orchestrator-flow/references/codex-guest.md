@@ -44,7 +44,7 @@ When the notice arrives, record the actual return from the launcher's output:
 
 The recorder reads the last outcome event's `wrapper` unchanged. A Coder coordination report records as `coding-updated`. Workspace validation refuses an artifact return whose checkpoint is not delivered. Captured, validated and delivered are three separate facts. Recover undelivered work through `workflow-recovery.md`, then record the same return. Never copy the wrapper from the output by hand.
 
-The thread ID is the guest's `context_id`. Continue Planner after each approval, Coder for repairs, and Architect or Reviewer for follow-up reviews by launching again with the `resume` handle and the next context. The same thread keeps its context; the launcher applies the current accepted model and effort. Native Codex thread handles are temporary execution handles, never workflow state.
+The thread ID is the guest's `context_id`. Continue Planner after an applicable Guided approval or a needed decision, Coder for repairs, and Architect or Reviewer for follow-up reviews by launching again with the `resume` handle and the next context. The same thread keeps its context; the launcher applies the current accepted model and effort. Native Codex thread handles are temporary execution handles, never workflow state.
 
 ## Interaction and stop
 

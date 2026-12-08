@@ -63,12 +63,54 @@ def load_schemas(bundle=BUNDLE):
 
 def validate_shape(kind, value, bundle=BUNDLE):
     schemas, registry = load_schemas(bundle)
-    validator = Draft202012Validator(schemas[kind], registry=registry, format_checker=FormatChecker())
+    root = schemas["task-log" if kind == "task-log-entry" else kind]
+    validator = Draft202012Validator(root, registry=registry, format_checker=FormatChecker())
+    if kind == "task-log-entry":
+        validator = validator.evolve(schema=root["properties"]["history"]["items"])
     error = best_match(validator.iter_errors(value))
     if error is not None:
         location = ".".join(map(str, error.absolute_path)) or "$"
         message = error.message if error.validator in {"required", "additionalProperties"} else f"violates {error.validator} constraint"
         raise ValidationError(f"{kind} {location}: {message[:300]}")
+
+
+def readable_log(value, bundle=BUNDLE):
+    """Keep declared fields for replay, leaving the recorded JSON untouched."""
+    schemas, registry = load_schemas(bundle)
+    root = schemas["task-log"]
+
+    def project(value, schema, resolver):
+        if "$ref" in schema:
+            resolved = resolver.lookup(schema["$ref"])
+            return project(value, resolved.contents, resolved.resolver)
+        if isinstance(value, list) and isinstance(schema.get("items"), dict):
+            return [project(item, schema["items"], resolver) for item in value]
+        if not isinstance(value, dict):
+            return value
+        if "oneOf" in schema:
+            branches = schema["oneOf"]
+            # History events, work scopes and override targets have explicit
+            # discriminators. Preserve an invalid discriminator for validation.
+            for key in ("event", "kind", "target"):
+                if all("const" in branch.get("properties", {}).get(key, {}) for branch in branches):
+                    selected = next((branch for branch in branches
+                                     if branch["properties"][key]["const"] == value.get(key)), None)
+                    return project(value, selected, resolver) if selected else value
+            # The two Planner revision shapes share fields and differ by presence.
+            properties = {key: field for branch in branches for key, field in branch.get("properties", {}).items()}
+            return {key: project(item, properties[key], resolver)
+                    for key, item in value.items() if key in properties}
+        if "anyOf" in schema:
+            objects = [branch for branch in schema["anyOf"]
+                       if "$ref" in branch or branch.get("type") == "object"]
+            if len(objects) == 1:
+                return project(value, objects[0], resolver)
+        if "properties" in schema:
+            return {key: project(item, schema["properties"][key], resolver)
+                    for key, item in value.items() if key in schema["properties"]}
+        return value
+
+    return project(value, root, registry.resolver(root["$id"]))
 
 
 def execution_provider(capability, assignment):
@@ -139,8 +181,7 @@ def validate_wrapper(kind, value):
     for change in changes:
         old = change["previous_version"] or 0
         if change["change_kind"] == "progress":
-            require(change["artifact"] == "tasks" and old > 0 and change.get("approval_basis_ref") is not None,
-                    "Progress requires existing tasks and their approval basis")
+            require(change["artifact"] == "tasks" and old > 0, "Progress requires existing tasks")
             require(change["current_version"] == old, "Task progress preserves its content version")
         else:
             require(change["current_version"] == old + 1, "Content versions increase once per logical update")

@@ -26,16 +26,16 @@ def disposition(fid, decision="fix", authority="user", authority_ref=None):
 
 
 class Flow:
-    def __init__(self, assurance="standard", policy="spec_user_code_auto", baseline="a" * 40, platform="codex", exploration_helpers=None,
-                 feature_branch="feature/example"):
+    def __init__(self, assurance="standard", autonomy="guided", baseline="a" * 40, platform="codex", exploration_helpers=None,
+                 feature_branch="feature/example", version="2.4.0"):
         roles = {role: {"model": "example-model", "reasoning_effort": "high"} for role in ("planner", "architect", "coder", "reviewer", "helpers")}
         if exploration_helpers:
             roles["exploration_helpers"] = deepcopy(exploration_helpers)
-        self.log = {"feature": "example", "feature_dir": ".docs/specs/example", "workflow_version": "2.0.0",
+        self.log = {"feature": "example", "feature_dir": ".docs/specs/example", "workflow_version": version,
                     **{name + "_ref": f".docs/specs/example/{name}.md" for name in ("requirements", "design", "tasks")},
                     "task_log_ref": ".docs/specs/example/task_log.json", "assurance_level": assurance,
                     "capability": {"platform": platform, "roles": roles, "acknowledged_limitations": []},
-                    "review_disposition_policy": policy, "branch_context": {"feature_branch": feature_branch, "integration_branch": "main", "remote": "origin", "baseline_commit": baseline},
+                    "autonomy_level": autonomy, "branch_context": {"feature_branch": feature_branch, "integration_branch": "main", "remote": "origin", "baseline_commit": baseline},
                     "status": "spec_in_progress", "history": []}
         self.artifacts = dict.fromkeys(("requirements", "design", "tasks"))
         self.contexts = {}
@@ -61,7 +61,7 @@ class Flow:
         return str(len(self.log["history"]) + 1)
 
     def configuration(self):
-        return deepcopy({key: self.log[key] for key in ("assurance_level", "capability", "review_disposition_policy")})
+        return deepcopy({key: self.log[key] for key in ("assurance_level", "capability", "autonomy_level")})
 
     def context(self, role, start=False):
         if start:
@@ -77,14 +77,15 @@ class Flow:
 
     def spec_output(self, artifact=None, change_kind="material", consolidated=False, dispositions=None):
         changes = []
-        if artifact:
+        names = (artifact,) if isinstance(artifact, str) else artifact or ()
+        for artifact in names:
             old = self.artifacts[artifact]
             version = old["version"] + 1 if old else 1
             self.artifacts[artifact] = {"ref": self.log[artifact + "_ref"], "version": version}
-            changes = [{"artifact": artifact, "previous_version": old["version"] if old else None, "current_version": version,
+            changes.append({"artifact": artifact, "previous_version": old["version"] if old else None, "current_version": version,
                         "change_kind": change_kind, "summary": "Record the current approved behavior and its rationale.",
                         "rationale": "Make this artifact actionable for its downstream consumer.",
-                        "approval_basis_ref": reference(self.approvals[artifact], "approval") if change_kind != "material" and artifact in self.approvals else None}]
+                        "approval_basis_ref": reference(self.approvals[artifact], "approval") if change_kind != "material" and artifact in self.approvals else None})
             self.produced[artifact] = self.next_id
             if change_kind == "material":
                 self.approvals.pop(artifact, None)
@@ -96,7 +97,8 @@ class Flow:
         if self.implementation_phases:
             wrapper["implementation_phases"] = deepcopy(self.implementation_phases)
         self.consolidated = consolidated
-        status = "spec_ready" if consolidated and all(n in self.approvals for n in self.artifacts) and not wrapper["questions"] else "spec_in_progress"
+        approved = self.log["autonomy_level"] != "guided" or all(n in self.approvals for n in self.artifacts)
+        status = "spec_ready" if consolidated and approved and not wrapper["questions"] else "spec_in_progress"
         self.outputs["spec"] = self.add("spec-updated", "Planner", self.spec_requestor, status, spec_change_wrapper=wrapper)
         return wrapper
 
@@ -105,6 +107,9 @@ class Flow:
             "artifact": name, "version": self.artifacts[name]["version"], "output_ref": reference(self.produced[name], "spec_change_wrapper"), "user_statement": "I approve this document version."})
 
     def finish_spec(self):
+        if self.log["autonomy_level"] != "guided":
+            self.spec_output(tuple(self.artifacts), consolidated=True)
+            return self
         for name in self.artifacts:
             self.spec_output(name, consolidated=name == "tasks")
             self.approve(name)
@@ -155,11 +160,16 @@ class Flow:
             self.authorization = event_id
         return event_id
 
-    def start_coding(self, revision=False):
-        self.code_requestor = "Reviewer" if revision else "Planner"
-        self.add("coding-revision-started" if revision else "coding-started", "Coder", self.code_requestor, "coding_in_progress", details={
+    def start_coding(self, revision=False, reentry=None, continuation=None, delegation=None):
+        self.code_requestor = "User" if reentry else self.code_requestor if continuation else "Reviewer" if revision else "Planner"
+        authority = ({"authorization_ref": reference(self.authorization, "authorization")} if self.authorization
+                     else {"delegation_ref": reference(delegation or self.config_ref)})
+        self.add("coding-revision-started" if revision else "coding-started", "Coder",
+                 "Planner" if continuation and not reentry else self.code_requestor, "coding_in_progress", details={
             "source_ref": reference(self.reviews["code"], "code_review") if revision else reference(self.outputs["spec"], "spec_change_wrapper"),
-            "authorization_ref": reference(self.authorization, "authorization"), "invocation": self.context("Coder", start=True)})
+            **authority, "invocation": self.context("Coder", start=not continuation),
+            **({"continuation_ref": reference(continuation)} if continuation else {}),
+            **({"reentry_ref": reference(reentry)} if reentry else {})})
 
     @staticmethod
     def checks():
@@ -169,8 +179,9 @@ class Flow:
         changes = []
         if progress:
             old = self.artifacts["tasks"]["version"]
+            basis = reference(self.approvals["tasks"], "approval") if "tasks" in self.approvals else None
             changes = [{"artifact": "tasks", "previous_version": old, "current_version": old, "change_kind": "progress", "summary": "Mark task 1 complete.",
-                        "rationale": "The behavioral witness passed.", "approval_basis_ref": reference(self.approvals["tasks"], "approval")}]
+                        "rationale": "The behavioral witness passed.", "approval_basis_ref": basis}]
         wrapper = {"context": self.context("Coder"), "checkpoint_commit": self.checkpoint_commit,
                    "summary": "Implemented and verified the approved input behavior, including work before interruption.",
                    "artifacts": deepcopy(self.artifacts), "artifact_changes": changes, "changed_files": ["src/example.py"], "new_files": ["tests/test_example.py"], "deleted_files": [],
@@ -193,8 +204,16 @@ class Flow:
 
     def start_spec_revision(self, requestor="Architect", earliest="requirements"):
         self.spec_requestor = requestor
+        cause = (reference(self.reviews["spec"], "spec_review") if requestor == "Architect" else
+                 reference(next(e["id"] for e in reversed(self.log["history"]) if e["event"] == "stage-reentry-requested")))
         self.add("spec-revision-started", "Planner", requestor, "spec_in_progress", details={"request": "Apply the recorded decisions.",
-                 "references": [reference(self.reviews["spec"], "spec_review")] if requestor == "Architect" else [], "earliest_artifact": earliest, "invocation": self.context("Planner", start=True)})
+                 "references": [cause], "earliest_artifact": earliest, "invocation": self.context("Planner", start=True)})
+
+    def redirect(self, request, *, earliest=None, target="Planner", requestor="User", references=()):
+        details = {"request": request, "target": target, "references": list(references)}
+        if earliest:
+            details["earliest_artifact"] = earliest
+        return self.add("stage-reentry-requested", "Orchestrator", requestor, self.log["status"], details=details)
 
     def override(self, target, value):
         keys = target.strip("/").split("/")
@@ -210,10 +229,11 @@ class Flow:
         return self
 
 
-def complete_flow(assurance="standard", policy="spec_user_code_auto", baseline="a" * 40):
-    flow = Flow(assurance, policy, baseline).finish_spec()
+def complete_flow(assurance="standard", autonomy="guided", baseline="a" * 40):
+    flow = Flow(assurance, autonomy, baseline).finish_spec()
     flow.review("spec")
-    flow.authorize()
+    if autonomy != "proactive":
+        flow.authorize()
     flow.start_coding()
     flow.code_output(progress=True)
     flow.review("code")

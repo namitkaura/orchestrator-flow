@@ -4,11 +4,13 @@ from __future__ import annotations
 from copy import deepcopy
 
 from workflow_artifacts import (ValidationError, all_findings, capability_assignments, check_compatibility, execution_provider,
-                                require, validate_capability, validate_shape, validate_wrapper,
+                                json_values_equal, readable_log, require, validate_capability, validate_shape, validate_wrapper,
                                 validate_progress, work_scope, validate_review_scope, workflow_version, version_tuple)
 
 ARTIFACTS = ("requirements", "design", "tasks")
 LEVELS = {"basic": 0, "standard": 1, "maximum": 2}
+DEFAULT_AUTONOMY = "delegated"
+ADAPTIVE_VERSION = (2, 4, 0)
 SETTLED = {"defer", "accept_limitation", "reject"}
 WRAPPERS = {"spec-updated": "spec_change_wrapper",
             "spec-reviewed": "spec_review_wrapper",
@@ -92,10 +94,12 @@ class Replay:
         self.status = None
         self.config = None
         self.config_ref = None
+        self.autonomy_ref = None
         self.configurations = {}
         self.artifacts = dict.fromkeys(ARTIFACTS)
         self.produced = {}
         self.approvals = {}
+        self.delegated_artifacts = set()
         self.starts = {}
         self.errors = {}
         self.contexts = {}
@@ -106,19 +110,22 @@ class Replay:
         self.reviews = {}
         self.findings = {}
         self.dispositions = {}
-        self.review_decisions = {}
         self.authorizations = {}
         self.cycles = {"spec": 0, "code": 0}
+        self.cycle_bases = {}
+        self.run_bases = {}
+        self.repair_loop_starts = {}
         self.extra_cycles = {"spec": 0, "code": 0}
         self.repair_pending = {"spec": False, "code": False}
         self.review_runs = {"spec": [], "code": []}
         self.assurance_gaps = set()
         self.scope_epoch = 0
         self.coding_authorization = None
-        self.earliest_artifact = "requirements"
+        self.activated_authority = None
+        self.paused = False
         self.last_error = None
-        self.feedback_ref = None
-        self.user_revision_pending = False
+        self.pending_reentry = None
+        self.coder_resume = None
         self.review_returns = {}
         self.review_return_scopes = {}
         self.phases = []
@@ -127,8 +134,60 @@ class Replay:
         self.phase_coders = {}
         self.coder_assignments = {}
         self.completed_phases = set()
+        self.historical_completed_phases = set()
         self.assessments = []
         self.accepted_reviews = set()
+        self.review_epochs = {}
+
+    @property
+    def autonomy(self):
+        return self.config.get("autonomy_level", DEFAULT_AUTONOMY)
+
+    def begin_reentry(self, role, reference):
+        pending = self.pending_reentry
+        require(pending and reference == {"event_id": pending["id"], "kind": "event"}
+                and pending["details"]["target"] == role, "Start must cite the pending redirect for this role")
+        require(self.inflight is None, "Recover or obtain a coherent yield from the active assignment first")
+        require(self.reentry_direction(pending), "Redirect requires the user's direction")
+        self.remember_unfinished_coder(self.status)
+        self.pending_reentry = None
+        return pending
+
+    def remember_unfinished_coder(self, status):
+        if (status in {"coding_in_progress", "blocked"} and "Coder" in self.starts
+                and self.current_scope.get("phase_id") not in self.completed_phases):
+            self.coder_resume = self.starts["Coder"]["trigger_event_id"]
+
+    def reentry_target(self):
+        return self.pending_reentry["details"]["target"] if self.pending_reentry else None
+
+    def reentry_direction(self, pending):
+        decisions = [a for a in self.authorizations.values()
+                     if a["kind"] == "external_operation" and a["operation"] == "resolve-stage-reentry"
+                     and a["scope"] == pending["id"]]
+        if decisions:
+            return decisions[-1]["decision"] == "granted"
+        return pending["requestor"] == "User" or self.autonomy != "guided"
+
+    def reset_guided_allowance(self, stage):
+        self.initialize_stage(stage)
+        self.cycle_bases[stage] = self.cycles[stage]
+        self.run_bases[stage] = len(self.review_runs[stage])
+        self.extra_cycles[stage] = 0
+        self.repair_pending[stage] = False
+        self.repair_loop_starts[stage] = len(self.entries) + 1
+
+    def coding_basis(self):
+        decision = self.authorizations.get(self.coding_authorization, {})
+        if decision.get("decision") in {"denied", "deferred"}:
+            return None
+        if decision.get("decision") == "granted" and decision["scope_epoch"] == self.scope_epoch:
+            return {"event_id": self.coding_authorization, "kind": "authorization"}
+        if self.activated_authority and self.activated_authority[0] == self.scope_epoch:
+            return self.activated_authority[1]
+        if self.autonomy == "proactive" and version_tuple(self.version) >= ADAPTIVE_VERSION:
+            return {"event_id": self.autonomy_ref, "kind": "event"}
+        return None
 
     def same_artifacts(self, left, right):
         def effective(snapshot):
@@ -275,7 +334,7 @@ class Replay:
                     "A new logical invocation uses its start event and attempt 1")
             self.starts[role] = deepcopy(context)
             if role in {"Architect", "Reviewer"}:
-                self.review_configurations[trigger] = {k: self.config[k] for k in ("assurance_level", "review_disposition_policy")}
+                self.review_configurations[trigger] = {"assurance_level": self.config["assurance_level"]}
                 self.review_artifacts[trigger] = deepcopy(self.artifacts)
             self.inflight = role
         else:
@@ -291,18 +350,28 @@ class Replay:
     def spec_ready(self, source=None):
         if source is None:
             source = self.source_wrapper("spec") if "spec" in self.outputs else {}
-        return (self.all_approved() and source.get("output_kind") == "consolidated"
-                and self.same_artifacts(source["artifacts"], self.artifacts) and not source.get("questions") and not self.feedback_ref)
+        return (self.planning_gates_met() and source.get("output_kind") == "consolidated"
+                and self.same_artifacts(source["artifacts"], self.artifacts) and not source.get("questions"))
 
     def reviewed_source(self, wrapper):
         reference = wrapper["reviewed_output_ref"]
         return self.entries[reference["event_id"]][reference["kind"]]
 
-    def all_approved(self):
-        return all(self.artifacts[name] and name in self.approvals for name in ARTIFACTS)
+    def planning_gates_met(self):
+        return all(self.artifacts[name] and not self.needs_approval(name) for name in ARTIFACTS)
+
+    def needs_approval(self, name):
+        if version_tuple(self.version) < ADAPTIVE_VERSION:
+            return name not in self.approvals
+        return (self.autonomy == "guided" and name not in self.approvals
+                and name not in self.delegated_artifacts)
 
     def apply_artifacts(self, wrapper, entry, coder=False):
         changes = {c["artifact"]: c for c in wrapper.get("artifact_changes", [])}
+        delegated_drafting = (not coder and self.inflight == "Planner"
+                             and version_tuple(self.version) >= ADAPTIVE_VERSION
+                             and self.configuration_at(self.starts["Planner"]["trigger_event_id"])
+                             .get("autonomy_level", DEFAULT_AUTONOMY) != "guided")
         if not coder and self.artifacts["tasks"]:
             previous_plan = self.entries[self.produced["tasks"]]["spec_change_wrapper"].get("implementation_phases", [])
             plan = wrapper.get("implementation_phases", [])
@@ -327,12 +396,16 @@ class Replay:
             require(change["previous_version"] == (old["version"] if old else None), "Stale previous content version")
             if coder:
                 require(name == "tasks" and change["change_kind"] == "progress", "Coder may only change task progress")
-                require(name in self.approvals, "Task progress requires an existing approval")
+                require(not self.needs_approval(name), "Task progress requires an authorized plan")
             else:
                 for upstream in ARTIFACTS[:ARTIFACTS.index(name)]:
-                    require(upstream in self.approvals, f"Approve {upstream} before changing dependent {name}")
+                    require(self.artifacts[upstream] and (delegated_drafting or not self.needs_approval(upstream)),
+                            f"Establish {upstream} before changing dependent {name}")
+                    if upstream not in self.approvals and version_tuple(self.version) >= ADAPTIVE_VERSION:
+                        self.delegated_artifacts.add(upstream)
             if change["change_kind"] == "material":
                 self.approvals.pop(name, None)
+                self.delegated_artifacts.discard(name)
                 self.scope_epoch += 1
             elif name in self.approvals:
                 require(change.get("approval_basis_ref") == {"event_id": self.approvals[name]["event_id"], "kind": "approval"},
@@ -411,28 +484,28 @@ class Replay:
         return self.family(phase) + {"false": "_changes_requested", "conditional": "_changes_requested", "true": "_approved"}[accepted]
 
     def stuck(self, phase):
-        runs = self.review_runs[phase]
+        runs = self.review_runs[phase][self.run_bases.get(phase, 0):]
         if len(runs) >= 2 and runs[-1]["must_fix"] and runs[-1]["must_fix"] == runs[-2]["must_fix"] and not runs[-1]["meaningful_change"]:
             return True
         return len(runs) >= 5 and len({r["accepted"] for r in runs[-5:]}) == 1
 
     def repair_gate(self, phase):
         review_id = self.reviews.get(phase)
-        current_decisions = [a for a in self.authorizations.values() if a["kind"] == "repair_cycle"
-                             and a["limits"]["phase"] == phase and any(r["event_id"] == review_id for r in a["references"])]
-        if current_decisions and current_decisions[-1]["decision"] != "granted":
-            return "obtain_repair_cycle_authorization"
-        policy = self.config["review_disposition_policy"]
-        needs_user = policy == "all_user" or (phase == "spec" and policy == "spec_user_code_auto")
-        unresolved = set(self.open_findings(phase))
-        if needs_user and not unresolved.issubset(self.review_decisions.get(review_id, set())):
-            return "obtain_findings_disposition"
+        current_decisions = [a for event_id, a in self.authorizations.items() if a["kind"] == "repair_cycle"
+                             and a["limits"]["phase"] == phase
+                             and int(event_id) >= self.repair_loop_starts.get(phase, 0)]
+        if current_decisions:
+            decision = current_decisions[-1]
+            if decision["decision"] != "granted" or decision.get("cycle_ceiling", float("inf")) <= self.cycles[phase]:
+                return "obtain_repair_cycle_authorization"
+        if self.autonomy != "guided":
+            return None
         limits = {"basic": 1, "standard": 2, "maximum": None}
         level = self.level(phase)
         if level is None:
             level = self.entries[self.reviews[phase]]["review_wrapper"]["assurance_level"]
         limit = limits[level]
-        if limit is not None and self.cycles[phase] >= limit + self.extra_cycles[phase]:
+        if limit is not None and self.cycles[phase] - self.cycle_bases.get(phase, 0) >= limit + self.extra_cycles[phase]:
             return "obtain_repair_cycle_authorization"
         if self.stuck(phase) and not any(a["kind"] == "repair_cycle" and a["decision"] == "granted"
                                        and any(r["event_id"] == review_id for r in a["references"])
@@ -462,6 +535,7 @@ class Replay:
             self.config = deepcopy(details["initial_configuration"])
             self.validate_configuration()
             self.config_ref = entry_id
+            self.autonomy_ref = entry_id
             self.configurations[entry_id] = deepcopy(self.config)
             require(details["branch_context"] == self.log["branch_context"], "Branch context disagrees with initialization")
             require(self.log["branch_context"]["feature_branch"] != self.log["branch_context"]["integration_branch"], "Feature branch must differ from integration target")
@@ -471,24 +545,34 @@ class Replay:
             require(event in {"feature-relocated", "workflow-version-advanced"}
                     or event == "user-authorization-recorded" and details["kind"] == "checkpoint_recovery",
                     "Completed work permits only checkpoint recovery authorization")
+        if self.paused:
+            require(not event.endswith("-started") and event != "implementation-complete",
+                    "The user paused dependent workflow work")
         target = previous
 
         if event in {"spec-creation-started", "spec-revision-started"}:
             if self.entries:
                 require(event == "spec-revision-started", "Only one creation-start event is permitted")
-                require(previous in {"spec_changes_requested"}, "No spec revision is ready")
-                if entry["requestor"] == "Architect":
+                if self.reentry_target() == "Planner":
+                    pending = self.begin_reentry("Planner", {"event_id": self.pending_reentry["id"], "kind": "event"})
+                    require({"event_id": pending["id"], "kind": "event"} in details["references"],
+                            "Planner revision must cite the actual redirect")
+                    require(entry["requestor"] == pending["requestor"] and
+                            details["earliest_artifact"] == pending["details"]["earliest_artifact"],
+                            "Planner revision must retain the actual requestor and affected artifact")
+                    if self.autonomy == "guided":
+                        self.reset_guided_allowance("spec")
+                else:
+                    require(previous == "spec_changes_requested" and entry["requestor"] == "Architect",
+                            "Planner revision requires a redirect or current Architect findings")
                     require({"event_id": self.reviews["spec"], "kind": "spec_review"} in details["references"],
                             "Planner repair must cite the triggering Architect review")
                     require(self.repair_gate("spec") is None, f"Spec repair gate: {self.repair_gate('spec')}")
                     self.repair_pending["spec"] = True
-                else:
-                    require(entry["requestor"] == "User" and self.user_revision_pending, "Revision must follow user change or review disposition")
             self.pair(entry, "Planner", entry["requestor"])
-            require(entry["requestor"] in {"User", "Architect"}, "Invalid Planner requestor")
-            self.earliest_artifact = details["earliest_artifact"]
+            require(entry["requestor"] in {"User", "Architect", "Coder"} and
+                    (self.entries or entry["requestor"] == "User"), "Invalid Planner requestor")
             self.context(details["invocation"], "Planner", True, entry)
-            self.user_revision_pending = False
             target = "spec_in_progress"
 
         elif event == "workflow-version-advanced":
@@ -522,15 +606,32 @@ class Replay:
                 if artifact:
                     artifact["ref"] = destination + "/" + name + ".md"
 
-        elif event == "user-change-requested":
-            self.pair(entry, "Orchestrator", "User")
-            self.earliest_artifact = details["earliest_artifact"]
-            self.feedback_ref = entry_id
-            # Feedback during either initial drafting or an active revision belongs
-            # to that Planner cycle, even after an earlier completed handoff.
-            self.user_revision_pending = previous != "spec_in_progress"
-            self.inflight = None
-            target = "spec_changes_requested" if self.user_revision_pending else "spec_in_progress"
+        elif event == "stage-reentry-requested":
+            requestor = entry["requestor"]
+            self.pair(entry, "Orchestrator", requestor)
+            require(requestor in {"User", "Coder"}, "A redirect must come from User or Coder")
+            require((details["target"] == "Planner") == ("earliest_artifact" in details),
+                    "Only Planner redirects name the earliest affected artifact")
+            if details["target"] == "Coder":
+                require(previous in {"coding_in_progress", "blocked", "coding_complete", "code_in_review",
+                                     "code_approved", "code_changes_requested"}, "A coding redirect needs existing implementation")
+            if details["target"] == "Architect":
+                require("spec" in self.reviews or self.spec_ready(), "A renewed assessment needs a specification to review")
+            if details["target"] == "Reviewer":
+                require("code" in self.outputs or "Coder" == self.inflight,
+                        "A renewed assessment needs implementation to review")
+            if requestor == "Coder":
+                last = next((e for e in reversed(self.entries.values())
+                             if e["event"] == "coding-updated"), {})
+                require(details["target"] == "Planner" and previous in {"coding_in_progress", "blocked"}
+                        and last.get("details", {}).get("invocation", {}).get("trigger_event_id") ==
+                        self.starts.get("Coder", {}).get("trigger_event_id")
+                        and "id" in last and {"event_id": last["id"], "kind": "event"} in details["references"],
+                        "A Coder redirect needs its actual coordination report from the current assignment")
+            if self.pending_reentry:
+                require(requestor == "User" and {"event_id": self.pending_reentry["id"], "kind": "event"}
+                        in details["references"], "A superseding user redirect must cite the pending request")
+            self.pending_reentry = deepcopy(entry)
 
         elif event == "spec-updated":
             require(previous == "spec_in_progress", "Planner output requires a drafting cycle")
@@ -540,9 +641,11 @@ class Replay:
             validate_wrapper("spec-change-wrapper", wrapper)
             self.context(wrapper["context"], "Planner")
             self.apply_artifacts(wrapper, entry)
-            if self.feedback_ref:
-                require({"event_id": self.feedback_ref, "kind": "event"} in wrapper.get("causes", []), "Planner output must carry the recorded user feedback")
-                self.feedback_ref = None
+            pending = self.pending_reentry
+            if (pending and pending["requestor"] == "User" and pending["details"]["target"] == "Planner"
+                    and {"event_id": pending["id"], "kind": "event"} in wrapper.get("causes", [])):
+                # The active Planner handled the request in its genuine handoff.
+                self.pending_reentry = None
             self.apply_dispositions(wrapper.get("dispositions", []), entry)
             self.outputs["spec"] = entry_id
             self.inflight = None
@@ -550,10 +653,16 @@ class Replay:
             if wrapper["output_kind"] == "consolidated":
                 phases = wrapper.get("implementation_phases", [])
                 for phase in self.phases:
-                    if phase["id"] in self.completed_phases:
+                    if phase["id"] in self.historical_completed_phases:
                         revised = next((p for p in phases if p["id"] == phase["id"]), None)
                         require(revised and revised["task_ids"] == phase["task_ids"] and phases.index(revised) == self.phases.index(phase),
                                 "Completed phase identities and task ownership cannot be renumbered or reused")
+                if self.phases and phases and self.phases[-1]["id"] != phases[-1]["id"]:
+                    former_final = self.phases[-1]["id"]
+                    if former_final in self.completed_phases:
+                        # Its real cumulative handoff also contains the finished
+                        # phase, should the revised plan need an intermediate review.
+                        self.outputs["phase:" + former_final] = self.outputs["code"]
                 self.phases = deepcopy(phases)
                 self.plan_ref = {"event_id": entry_id, "kind": "spec_change_wrapper"}
                 for phase in phases:
@@ -562,12 +671,13 @@ class Replay:
 
         elif event == "spec-artifact-approved":
             self.pair(entry, "User", "Planner")
-            require(previous == "spec_in_progress", "Artifact approval outside drafting")
+            require(previous in {"spec_in_progress", "spec_ready"}, "Artifact approval outside drafting")
             name = details["artifact"]
             require(self.artifacts[name] and details["version"] == self.artifacts[name]["version"], "Approval is for a stale/absent version")
             require(details["output_ref"] == {"event_id": self.produced[name], "kind": "spec_change_wrapper"}, "Approval must cite the actual producing Planner output")
             require(name not in self.approvals, "Do not invent renewed approval for an unchanged approval basis")
-            require(all(n in self.approvals for n in ARTIFACTS[:ARTIFACTS.index(name)]), "Approve upstream artifacts first")
+            require(all(self.artifacts[n] and not self.needs_approval(n)
+                        for n in ARTIFACTS[:ARTIFACTS.index(name)]), "Establish upstream artifacts first")
             self.approvals[name] = {"event_id": entry_id, "version": details["version"], "output_ref": details["output_ref"]}
             target = "spec_ready" if self.spec_ready() else "spec_in_progress"
 
@@ -587,17 +697,35 @@ class Replay:
             if phase == "code":
                 require(all(self.phase_ready(p["id"]) for p in self.phases[:-1]), "Resolve earlier phase readiness before final review")
             reconsidering = self.reviews.get(phase) and any(d["decision"] in {"reconsider", "clarify"} for fid, d in self.dispositions.items() if self.findings[fid]["phase"] == phase)
-            catchup = phase in self.assurance_gaps and previous not in allowed
-            require(previous in allowed or catchup or reconsidering, "Review has no completed handoff or reconsideration")
+            redirect = details.get("reentry_ref")
+            ready = previous in allowed or phase == "spec" and previous == "spec_in_progress" and self.spec_ready()
+            catchup = not redirect and phase in self.assurance_gaps and not ready
+            if redirect:
+                self.begin_reentry(role, redirect)
+                require(phase in self.outputs and (phase == "spec" or previous in {
+                    "coding_complete", "code_approved", "code_changes_requested"}),
+                    "Renewed review needs the applicable completed handoff")
+                if self.autonomy == "guided":
+                    self.reset_guided_allowance(phase)
+            else:
+                prerequisite = (phase == "spec" and self.reentry_target() in {"Coder", "Reviewer"}
+                                or phase.startswith("phase:") and self.reentry_target() == "Reviewer")
+                require(not self.pending_reentry or prerequisite, "Resolve the pending redirect before starting another review")
+            require(ready or catchup or reconsidering or redirect, "Review has no completed handoff or reconsideration")
             require(self.inflight is None, "Recover/suspend existing role work before another review invocation")
-            if catchup:
+            if catchup or redirect and phase == "spec" and previous in {
+                    "coding_in_progress", "blocked", "coding_complete", "code_approved", "code_changes_requested"}:
                 self.review_returns[phase] = previous
                 self.review_return_scopes[phase] = deepcopy(self.current_scope)
             source_kind = "spec_change_wrapper" if phase == "spec" else "change_wrapper"
             require(details["source_ref"] == {"event_id": self.outputs[phase], "kind": source_kind}, "Review must use latest consolidated output")
             source = self.entries[self.outputs[phase]][source_kind]
             require(phase != "spec" or self.spec_ready(), "Review requires consolidated context and valid approvals")
-            require(work_scope(details) == work_scope(source), "Review scope must match its completed source handoff")
+            if phase == "spec" and self.autonomy != "guided" and version_tuple(self.version) >= ADAPTIVE_VERSION:
+                self.delegated_artifacts.update(ARTIFACTS)
+            require(work_scope(details) == work_scope(source) or
+                    phase.startswith("phase:") and work_scope(source)["kind"] == "feature",
+                    "Review scope must match its completed source handoff")
             prior = self.reviews.get(phase)
             require(details["prior_review_ref"] == ({"event_id": prior, "kind": family + "_review"} if prior else None), "Review must carry latest prior review")
             require(details["review_kind"] == ("follow_up" if prior else "initial"), "Incorrect review kind")
@@ -652,6 +780,8 @@ class Replay:
             self.review_runs[phase].append({"accepted": expected, "must_fix": sorted(fid for fid, f in self.open_findings(phase).items() if f["severity"] == "must_fix"), "meaningful_change": wrapper.get("meaningful_change", False)})
             if expected == "true":
                 self.accepted_reviews.add(entry_id)
+            if phase == "spec":
+                self.review_epochs[entry_id] = self.scope_epoch
             self.inflight = None
             self.last_error = None
             return_phase = self.review_returns.pop(phase, None)
@@ -660,6 +790,10 @@ class Replay:
             target = return_phase if return_phase and current_result == "true" else self.result_status(phase, current_result)
             if return_scope and current_result == "true":
                 self.current_scope = return_scope
+            if phase == "spec" and return_phase and current_result == "true":
+                self.coder_resume = None
+            elif phase == "spec" and return_phase:
+                self.remember_unfinished_coder(return_phase)
 
         elif event == "review-findings-dispositioned":
             reference = details["review_ref"]
@@ -671,7 +805,6 @@ class Replay:
             require(previous in {family + "_changes_requested", family + "_approved", "coding_in_progress"} and phase in self.reviews, "Disposition outside findings state")
             require(all(self.findings.get(d["finding_id"], {}).get("phase") == phase or phase == "code" and self.findings.get(d["finding_id"], {}).get("phase", "").startswith("phase:") for d in details["decisions"]), "Cross-phase finding disposition")
             self.apply_dispositions(details["decisions"], entry, user=True)
-            self.review_decisions.setdefault(reference["event_id"], set()).update(d["finding_id"] for d in details["decisions"])
             if self.result(phase) == "true":
                 review = self.entries[self.reviews[phase]]
                 self.check_checks(review[WRAPPERS[review["event"]]].get("checks", []))
@@ -699,6 +832,8 @@ class Replay:
                 require(details["limits"]["additional_cycles"] is not None, "Specify extra repair allowance (one for generic continue)")
                 if details["decision"] == "granted":
                     self.extra_cycles[phase] += details["limits"]["additional_cycles"]
+                    if details["limits"]["max_attempts"] is not None:
+                        auth["cycle_ceiling"] = self.cycles[phase] + details["limits"]["max_attempts"]
             elif kind == "checkpoint_recovery":
                 attempts = auth["failed_attempts"] + auth["uncertain_attempts"]
                 require(attempts, "Recovery authorization needs failed or uncertain push-attempt context")
@@ -727,6 +862,13 @@ class Replay:
                         "Further role attempts must identify the original invocation start")
                 require(details["limits"]["max_attempts"] is not None, "Further role attempts need an explicit bounded allowance")
                 auth["attempt_ceiling"] = len(self.errors[details["scope"]]) + details["limits"]["max_attempts"]
+            elif kind == "external_operation" and details["operation"] == "resolve-stage-reentry":
+                require(self.pending_reentry and details["scope"] == self.pending_reentry["id"]
+                        and {"event_id": details["scope"], "kind": "event"} in details["references"],
+                        "Direction must cite the pending redirect")
+            elif kind == "external_operation" and details["operation"] == "continue-workflow":
+                require(details["scope"] == self.log["feature"], "Pause or continuation must name this feature")
+                self.paused = details["decision"] != "granted"
             if kind != "checkpoint_recovery":
                 require(not details["failed_attempts"] and not auth["uncertain_attempts"], "Push-attempt context belongs to checkpoint recovery")
             self.authorizations[entry_id] = auth
@@ -735,9 +877,20 @@ class Replay:
             revision = event == "coding-revision-started"
             scope = work_scope(details)
             stage = self.stage(scope)
-            self.pair(entry, "Coder", "Reviewer" if revision else "Planner")
-            require(self.all_approved() and "spec" not in self.assurance_gaps, "Coding requires valid artifact approvals and sufficient spec assurance")
+            redirect = details.get("reentry_ref")
+            if redirect:
+                pending = self.begin_reentry("Coder", redirect)
+                self.pair(entry, "Coder", pending["requestor"])
+                if self.autonomy == "guided":
+                    self.reset_guided_allowance(stage)
+            else:
+                prerequisite = self.reentry_target() == "Reviewer" and (not revision or stage.startswith("phase:"))
+                require(not self.pending_reentry or prerequisite, "Resolve the pending redirect before another coding start")
+                self.pair(entry, "Coder", "Reviewer" if revision else "Planner")
+            require(self.planning_gates_met() and "spec" not in self.assurance_gaps,
+                    "Coding requires the applicable artifact gates and sufficient spec assurance")
             if revision:
+                require(self.inflight is None, "Recover the active writer before a repair")
                 require(previous in {"code_changes_requested"}, "No code repair is ready")
                 require(stage == self.stage(self.current_scope), "Code repair must target the active review scope")
                 require(self.result(stage) != "true", "Code repair requires unresolved findings in the active review scope")
@@ -745,17 +898,23 @@ class Replay:
                 require(details["source_ref"] == {"event_id": self.reviews[stage], "kind": "code_review"}, "Code repair requires latest review in this scope")
                 self.repair_pending[stage] = True
             else:
-                require(previous == "spec_approved" or scope["kind"] == "phase" and previous == "coding_in_progress", "Initial/in-scope coding follows spec acceptance or phase readiness")
+                require("spec" in self.reviews and self.result("spec") == "true" and
+                        (previous == "spec_approved" or scope["kind"] == "phase" and previous == "coding_in_progress"
+                         or redirect and previous in {"coding_in_progress", "blocked", "coding_complete",
+                                                      "code_in_review", "code_approved", "code_changes_requested"}),
+                        "Coding follows actual specification acceptance and an eligible handoff")
                 require(details["source_ref"] == {"event_id": self.outputs["spec"], "kind": "spec_change_wrapper"}, "Coding requires latest spec handoff")
                 require(self.inflight is None, "Recover the active writer before a new assignment")
-                if self.phases:
+                if self.phases and not (redirect and scope["kind"] == "feature" and previous in {
+                        "coding_complete", "code_in_review", "code_approved", "code_changes_requested"}):
                     require(scope["kind"] == "phase", "A phased plan needs explicit phase assignments")
                     require(scope["plan_ref"] == self.plan_ref, "Coding assignments use the current approved plan")
                     index = next(i for i, p in enumerate(self.phases) if p["id"] == scope["phase_id"])
                     require(all(self.phase_ready(p["id"]) for p in self.phases[:index]), "Earlier phases must be ready before advancement")
                     if stage in self.coder_assignments:
                         prior = self.entries[self.coder_assignments[stage]["trigger_event_id"]]["details"]
-                        require(previous == "spec_approved" and scope["phase_id"] not in self.completed_phases
+                        require(redirect or details.get("continuation_ref") or
+                                previous == "spec_approved" and scope["phase_id"] not in self.completed_phases
                                 and work_scope(prior)["plan_ref"] != self.plan_ref,
                                 "Existing phase assignment must be recovered, not restarted")
                     else:
@@ -763,10 +922,22 @@ class Replay:
                     self.phase_coders[scope["phase_id"]] = details["invocation"].get("context_id")
                 else:
                     require(scope["kind"] == "feature", "No phased task plan is approved")
-            auth = self.authorizations.get(details["authorization_ref"]["event_id"], {})
-            require(details["authorization_ref"]["event_id"] == self.coding_authorization and auth.get("kind") == "coding" and auth.get("decision") == "granted" and auth.get("scope_epoch") == self.scope_epoch,
-                    "Coding needs explicit authorization for the current material scope")
-            self.context(details["invocation"], "Coder", True, entry)
+            basis = self.coding_basis()
+            require(basis and (details.get("authorization_ref"), details.get("delegation_ref")) ==
+                    ((basis, None) if basis["kind"] == "authorization" else (None, basis)),
+                    "Coding needs the actual authorization or standing delegation for the reviewed scope")
+            require(not redirect or self.activated_authority or basis["kind"] == "authorization",
+                    "An implementation correction needs previously authorized scope")
+            self.activated_authority = (self.scope_epoch, deepcopy(basis))
+            continuation = details.get("continuation_ref")
+            if continuation or self.coder_resume and not revision:
+                require(continuation == {"event_id": self.coder_resume, "kind": "event"},
+                        "Resume the original logical Coder assignment against the current plan")
+                self.context(details["invocation"], "Coder")
+                self.inflight = "Coder"
+                self.coder_resume = None
+            else:
+                self.context(details["invocation"], "Coder", True, entry)
             self.coder_assignments[stage] = deepcopy(details["invocation"])
             self.current_scope = deepcopy(scope)
             target = "coding_in_progress"
@@ -818,6 +989,7 @@ class Replay:
                     phase = next(p for p in self.phases if p["id"] == scope["phase_id"])
                     require(set(phase["task_ids"]) == {t["task_id"] for t in wrapper["task_progress"]}, "Phase completion must account for exactly its assigned tasks")
                     self.completed_phases.add(phase["id"])
+                    self.historical_completed_phases.add(phase["id"])
                     if "code" in self.outputs:
                         # Changed earlier work after final handoff needs the last
                         # Coder's renewed cumulative result and mandatory review.
@@ -829,6 +1001,7 @@ class Replay:
                         require(all(self.phase_ready(p["id"]) for p in self.phases[:-1]), "Final completion requires all earlier phases ready")
                         require({t for p in self.phases for t in p["task_ids"]} == {t["task_id"] for t in wrapper["task_progress"]}, "Final consolidation accounts for every phase task")
                         self.completed_phases.add(self.phases[-1]["id"])
+                        self.historical_completed_phases.add(self.phases[-1]["id"])
                     self.current_scope = {"kind": "feature"}
                     target = "coding_complete"
 
@@ -845,6 +1018,13 @@ class Replay:
             require(details["current_commit"] == source["checkpoint_commit"] and self.same_artifacts(details["reviewed_artifacts"], self.artifacts) and work_scope(details) == work_scope(source), "Assessment basis disagrees with current work")
             require(all(e.get("freshness", "new") != "incomplete" and not e.get("coverage_gaps") and not e.get("uncertainty") for e in details["evidence"]) or details["conclusion"] != "applicable", "Incomplete/uncertain assessment cannot establish applicability")
             self.assessments.append(deepcopy(details))
+            if (phase == "spec" and previous == "spec_ready" and self.spec_ready()
+                    and details["review_ref"] == {"event_id": self.reviews.get("spec"), "kind": "spec_review"}
+                    and self.review_epochs.get(details["review_ref"]["event_id"]) == self.scope_epoch
+                    and self.result("spec") == "true"):
+                self.refresh_gaps()
+                if "spec" not in self.assurance_gaps:
+                    target = "spec_approved"
 
         elif event == "user-override":
             self.pair(entry, "User", "User")
@@ -856,8 +1036,13 @@ class Replay:
                 parent = self.config
                 for key in keys[:-1]:
                     parent = parent[key]
-                require(keys[-1] in parent, f"{change['target']} is not configured; add or remove it with a complete /capability override")
-                require(parent[keys[-1]] == change["previous"], "Override previous value does not match effective configuration")
+                if keys == ["autonomy_level"]:
+                    previous_value = self.autonomy
+                    self.autonomy_ref = entry_id
+                else:
+                    require(keys[-1] in parent, f"{change['target']} is not configured; add or remove it with a complete /capability override")
+                    previous_value = parent[keys[-1]]
+                require(previous_value == change["previous"], "Override previous value does not match effective configuration")
                 parent[keys[-1]] = deepcopy(change["new"])
             self.validate_configuration()
             self.config_ref = entry_id
@@ -888,7 +1073,9 @@ class Replay:
 
         elif event == "implementation-complete":
             self.pair(entry, "Orchestrator", "User")
-            require(previous == "code_approved" and not self.assurance_gaps, "Completion requires code approval at current assurance")
+            require(previous == "code_approved" and not self.assurance_gaps,
+                    "Completion requires code approval at current assurance")
+            require(not self.pending_reentry, "Resolve the pending redirect before final acceptance")
             require(details["review_ref"] == {"event_id": self.reviews["code"], "kind": "code_review"}, "Completion cites stale review")
             require(set(details["known_issues"]) == set(self.known_issues()), "Final acceptance must disclose current known issues")
             target = "implementation_complete"
@@ -937,6 +1124,26 @@ class Replay:
     def next_action(self):
         if self.status == "implementation_complete":
             return "finish_final_checkpoint_then_squash_message"
+        if self.paused:
+            return "await_user_continuation"
+        role = self.reentry_target()
+        awaiting_spec = role in {"Coder", "Reviewer"} and self.status in {
+            "spec_in_progress", "spec_ready", "spec_in_review", "spec_changes_requested"}
+        awaiting_implementation = role == "Reviewer" and (
+            self.current_scope["kind"] == "phase" or self.status not in {
+                "coding_complete", "code_approved", "code_changes_requested", "code_in_review"})
+        if role and not awaiting_spec and not awaiting_implementation:
+            if not self.reentry_direction(self.pending_reentry):
+                return "obtain_stage_reentry_direction"
+            if self.inflight == "Coder" and role != "Reviewer":
+                return "yield_coder_for_stage_reentry"
+            if self.inflight:
+                return "recover_invocation_or_output"
+            if role in {"Coder", "Reviewer"} and "spec" in self.assurance_gaps:
+                return "review_assurance_gap_spec"
+            if role == "Coder" and self.status == "spec_approved" and not self.coding_basis():
+                return "obtain_coding_authorization"
+            return "start_" + role.lower() + "_reentry"
         if self.last_error and self.inflight:
             gate = self.role_recovery_gate(self.last_error["invocation"])
             if gate:
@@ -962,30 +1169,30 @@ class Replay:
         if "code" in self.assurance_gaps and self.status == "code_approved":
             return "review_assurance_gap_code"
         if self.status == "spec_in_progress":
-            if self.feedback_ref:
-                return "continue_planner_" + self.earliest_artifact
-            if not any(self.artifacts.values()) and "spec" in self.outputs and self.source_wrapper("spec").get("questions"):
+            if "spec" in self.outputs and self.source_wrapper("spec").get("questions"):
                 return "obtain_planner_clarification"
             for name in ARTIFACTS:
-                if self.artifacts[name] and name not in self.approvals:
+                if self.artifacts[name] and self.needs_approval(name):
                     return "obtain_" + name + "_approval"
                 if not self.artifacts[name]:
                     return "continue_planner_" + name
-            return "obtain_consolidated_spec_output"
+            return "start_architect_review" if self.spec_ready() else "obtain_consolidated_spec_output"
         if self.status in {"spec_ready"}:
+            for name in ARTIFACTS:
+                if self.needs_approval(name):
+                    return "obtain_" + name + "_approval"
             return "start_architect_review"
         if self.status == "spec_approved":
             if "spec" in self.assurance_gaps:
                 return "review_assurance_gap_spec"
-            auth = self.authorizations.get(self.coding_authorization, {})
-            return "start_coder" if auth.get("decision") == "granted" and auth.get("scope_epoch") == self.scope_epoch else "obtain_coding_authorization"
+            if not self.coding_basis():
+                return "obtain_coding_authorization"
+            return "resume_coder_against_current_plan" if self.coder_resume else "start_coder"
         if self.status == "code_approved":
             return "obtain_final_user_acceptance"
         for phase in (("spec",) if self.status.startswith("spec_") else (self.stage(self.current_scope),)):
             family = self.family(phase)
             if self.status in {family + "_changes_requested"}:
-                if phase == "spec" and self.user_revision_pending:
-                    return "start_planner_revision"
                 if any(d["decision"] in {"reconsider", "clarify"} for fid, d in self.dispositions.items() if self.findings[fid]["phase"] == phase and not self.findings[fid].get("resolved")):
                     return "reconsider_" + phase + "_review"
                 return self.repair_gate(phase) or ("start_planner_revision" if phase == "spec" else "start_coder_revision")
@@ -996,13 +1203,30 @@ class Replay:
                 "coding_complete": "start_reviewer_review"}.get(self.status, "recover_invocation_or_output")
 
 
-def replay(log, reader_version=None, previous=None):
-    require(isinstance(log, dict), "Task log must be a JSON object")
-    check_compatibility(log.get("workflow_version"), reader_version)
+def replay(raw_log, reader_version=None, previous=None, *, new=False):
+    require(isinstance(raw_log, dict), "Task log must be a JSON object")
+    check_compatibility(raw_log.get("workflow_version"), reader_version)
+    log = readable_log(raw_log)
     validate_shape("task-log", log)
+    if new:
+        validate_shape("task-log", raw_log)
+        require("autonomy_level" in raw_log and "autonomy_level" in
+                raw_log["history"][0]["details"]["initial_configuration"],
+                "Record effective autonomy explicitly when initializing a task log")
     if previous is not None:
-        require(log["history"][:len(previous["history"])] == previous["history"], "History is append-only")
+        count = len(previous["history"])
+        require(json_values_equal(raw_log["history"][:count], previous["history"]), "History is append-only")
         replay(previous, reader_version)
+        for entry in raw_log["history"][count:]:
+            validate_shape("task-log-entry", entry)
+        for key in raw_log.keys() - log.keys():
+            require(key in previous and json_values_equal(raw_log[key], previous[key]),
+                    f"Unknown top-level field in new data: {key}")
+        require((previous.keys() - readable_log(previous).keys()) <= raw_log.keys(),
+                "Historical top-level fields must be preserved")
+        for key in log.keys() - {"history"}:
+            if key not in previous or not json_values_equal(raw_log[key], previous[key]):
+                require(json_values_equal(raw_log[key], log[key]), f"Unknown fields in new {key}")
         require(feature_directory(log, len(previous["history"])) == previous["feature_dir"], "Feature location changed without a new relocation event")
         for key in ("feature", "branch_context"):
             require(previous[key] == log[key], f"Immutable feature identity changed: {key}")
@@ -1017,6 +1241,7 @@ def replay(log, reader_version=None, previous=None):
         suffix = ".json" if name == "task_log" else ".md"
         require(log[name + "_ref"] == directory + "/" + name + suffix, f"Invalid {name} reference")
     state = Replay(log)
+    state.raw_log = raw_log
     for entry in log["history"]:
         try:
             state.append(entry)
@@ -1027,7 +1252,10 @@ def replay(log, reader_version=None, previous=None):
     require(state.directory == directory, "Effective feature directory disagrees with relocation history")
     require(state.version == log["workflow_version"], "Effective workflow version disagrees with transition history")
     require(log["status"] == state.status, "Top-level status disagrees with history")
-    require({key: log[key] for key in state.config} == state.config, "Effective configuration disagrees with override history")
+    for key in ("capability", "assurance_level", "autonomy_level"):
+        default = DEFAULT_AUTONOMY if key == "autonomy_level" else None
+        require(log.get(key, default) == state.config.get(key, default),
+                "Effective configuration disagrees with override history")
     return state
 
 
@@ -1036,12 +1264,13 @@ def resume_action(log, observations=None, reader_version=None):
     observations = observations or {}
     action = state.next_action()
     delivery = observations.get("delivery", "unknown")
-    if delivery != "delivered":
+    unpublished_redirect = delivery == "uncommitted" and state.pending_reentry and state.inflight
+    if delivery != "delivered" and not unpublished_redirect:
         action = {"failed": "obtain_checkpoint_recovery_direction", "uncommitted": "validate_and_commit_checkpoint",
                   "committed": "deliver_authorized_checkpoint", "uncertain": "obtain_checkpoint_outcome_direction"}.get(delivery, "reconcile_checkpoint_delivery")
     elif observations.get("unrecorded_output") is not None:
         output = observations["unrecorded_output"]
-        require(isinstance(output, dict) and output.get("event") in {*WRAPPERS, "review-evidence-assessed"},
+        require(isinstance(output, dict) and output.get("event") in {*WRAPPERS, "coding-updated", "review-evidence-assessed"},
                 "Recovered output must be an actual role return, not a user decision or pointer")
         candidate = deepcopy(log)
         candidate["history"].append(output)
@@ -1050,7 +1279,9 @@ def resume_action(log, observations=None, reader_version=None):
         action = "record_recovered_output"
     elif observations.get("unrecorded_approval") is not None:
         approval = observations["unrecorded_approval"]
-        require(isinstance(approval, dict) and approval.get("event") == "spec-artifact-approved", "Recovered approval must be an actual artifact decision")
+        require(isinstance(approval, dict) and approval.get("event") in {
+            "spec-artifact-approved", "user-authorization-recorded", "implementation-complete"},
+            "Recovered approval must be an actual user decision")
         candidate = deepcopy(log)
         candidate["history"].append(approval)
         candidate["status"] = approval.get("status")
@@ -1081,7 +1312,10 @@ def resume_action(log, observations=None, reader_version=None):
             **({"version_action": "advance_workflow_version", "installed_version": version} if advance else {}),
             "active_assignment": deepcopy(active),
             "capability": state.assignment(state.config, role, active) if active else None,
-            "configuration": state.config, "configuration_ref": state.config_ref,
+            "configuration": {**state.config, "autonomy_level": state.autonomy}, "configuration_ref": state.config_ref,
+            "pending_reentry": state.pending_reentry,
+            "coder_continuation": deepcopy(state.contexts.get(state.coder_resume)),
+            "coding_basis": state.coding_basis(),
             "artifacts": state.artifacts, "approval_bases": state.approvals, "repair_cycles": state.cycles,
             "assurance_gaps": sorted(state.assurance_gaps), "known_issues": state.known_issues(),
             "work_scope": state.current_scope,

@@ -12,7 +12,7 @@ from flow_fixtures import Flow, evidence, finding, disposition, reference
 
 class PhasedFlow(Flow):
     def __init__(self, assurance="standard", assignment=True, phases=None):
-        super().__init__(assurance, "within_scope_auto")
+        super().__init__(assurance, "guided")
         self.implementation_phases = phases or [
             {"id": "P1", "title": "Foundations", "task_ids": ["1", "2"]},
             {"id": "P2", "title": "Integration, Test-Maintenance and Verification", "task_ids": ["3", "4", "5"]}]
@@ -29,10 +29,10 @@ class PhasedFlow(Flow):
     def scope(self, phase):
         return {"kind": "phase", "phase_id": phase, "plan_ref": reference(self.outputs["spec"], "spec_change_wrapper")}
 
-    def start_phase(self, phase, revision=False, context=None):
+    def start_phase(self, phase, revision=False, context=None, continuation=None):
         if revision:
             self.reviews["code"] = self.phase_reviews[phase]
-        self.start_coding(revision)
+        self.start_coding(revision, continuation=continuation)
         details = self.log["history"][-1]["details"]
         details["work_scope"] = self.scope(phase)
         details["invocation"]["context_id"] = context or "coder-" + phase
@@ -97,8 +97,7 @@ class PhaseTests(unittest.TestCase):
 
     def test_changed_phase_boundaries_require_tasks_revision_and_approval(self):
         flow = PhasedFlow("basic", assignment=False)
-        request = flow.add("user-change-requested", "Orchestrator", "User", "spec_changes_requested", details={
-            "request": "Move task 2 into the final phase.", "earliest_artifact": "tasks", "references": []})
+        request = flow.redirect("Move task 2 into the final phase.", earliest="tasks")
         flow.start_spec_revision("User", "tasks")
         flow.implementation_phases[0]["task_ids"] = ["1"]
         flow.implementation_phases[1]["task_ids"] = ["2", "3", "4", "5"]
@@ -124,8 +123,7 @@ class PhaseTests(unittest.TestCase):
     def test_editorial_phase_title_keeps_the_existing_tasks_approval(self):
         flow = PhasedFlow("basic", assignment=False)
         approval = deepcopy(replay(flow.log).approvals["tasks"])
-        request = flow.add("user-change-requested", "Orchestrator", "User", "spec_changes_requested", details={
-            "request": "Clarify the phase heading without changing its scope.", "earliest_artifact": "tasks", "references": []})
+        request = flow.redirect("Clarify the phase heading without changing its scope.", earliest="tasks")
         flow.start_spec_revision("User", "tasks")
         flow.implementation_phases[0]["title"] = "Foundation checks"
         flow.spec_output("tasks", change_kind="editorial")
@@ -185,8 +183,7 @@ class PhaseTests(unittest.TestCase):
                 flow.add("coding-updated", "Coder", "Planner", "coding_in_progress", details={
                     "invocation": original_context, "work_scope": flow.scope("P2"), "yielded": True,
                     "summary": "Yield for a user-selected revision to remaining integration work.", "task_progress": [], "blockers": [], "references": []})
-                request = flow.add("user-change-requested", "Orchestrator", "User", "spec_changes_requested", details={
-                    "request": "Add the approved final verification task.", "earliest_artifact": "tasks", "references": []})
+                request = flow.redirect("Add the approved final verification task.", earliest="tasks")
                 flow.start_spec_revision("User", "tasks")
                 flow.implementation_phases[-1]["title"] = "Revised integration and final verification"
                 flow.implementation_phases[-1]["task_ids"].append("6")
@@ -206,9 +203,10 @@ class PhaseTests(unittest.TestCase):
                     flow.log["history"][-1]["review_wrapper"]["work_scope"] = old_scope
                     flow.log["history"][-1]["status"] = flow.log["status"] = "spec_approved"
                 flow.authorize()
-                self.assertEqual(resume_action(flow.log, {"delivery": "delivered"})["action"], "start_coder")
+                self.assertEqual(resume_action(flow.log, {"delivery": "delivered"})["action"], "resume_coder_against_current_plan")
                 counts = deepcopy(replay(flow.log).cycles)
-                flow.start_phase("P2", context=original_context["context_id"])
+                flow.start_phase("P2", context=original_context["context_id"],
+                                 continuation=original_context["trigger_event_id"])
                 state = replay(flow.log)
                 self.assertEqual(state.current_scope, flow.scope("P2"))
                 self.assertEqual(state.cycles, counts)
@@ -221,6 +219,32 @@ class PhaseTests(unittest.TestCase):
                 flow.review("code")
                 flow.complete()
                 self.assertEqual(replay(flow.log).status, "implementation_complete")
+
+    def test_completed_phased_plan_can_add_prospective_correction(self):
+        flow = PhasedFlow("basic", assignment=False)
+        for phase in ("P1", "P2"):
+            flow.start_phase(phase)
+            flow.finish_phase(phase)
+        flow.review("code")
+        former_final = flow.outputs["code"]
+        prior_review = flow.reviews["code"]
+        flow.redirect("Add an independently specified follow-up check.", earliest="tasks")
+        flow.start_spec_revision("User", "tasks")
+        flow.implementation_phases.append({"id": "P3", "title": "Corrective verification", "task_ids": ["6"]})
+        flow.spec_output("tasks", consolidated=True)
+        flow.approve("tasks")
+        flow.review("spec")
+        state = replay(flow.log)
+        self.assertEqual(state.outputs["phase:P2"], former_final)
+        self.assertEqual(state.completed_phases, {"P1", "P2"})
+        self.assertEqual(state.next_action(), "obtain_coding_authorization")
+        flow.authorize()
+        flow.start_phase("P3")
+        flow.finish_phase("P3")
+        flow.reviews["code"] = prior_review
+        flow.review("code")
+        flow.complete()
+        self.assertEqual(replay(flow.log).status, "implementation_complete")
 
     def test_phase_gap_after_final_handoff_returns_to_final_review_without_reopening_coding(self):
         flow = PhasedFlow("maximum")
