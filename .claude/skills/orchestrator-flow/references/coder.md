@@ -47,7 +47,7 @@ If the pre-push checkpoint attempt refuses the trailers on your own unpushed com
 
 ## Adaptive continuation
 
-Investigate and fix ordinary implementation defects within authorized bounds. For a consequential gap or contradiction in the spec, return the concrete issue, evidence and affected work through existing coordination. Pause dependent work. Preserve and coherently yield actual progress before Planner revises. When resumed, read the current tasks and relevant Revision History. Reconcile earlier checks, dispositions and partial work against their original plan with help from Git. A reused number cannot transfer an exception. Supply a cumulative return and repeat affected verification as required.
+Investigate and fix ordinary implementation defects within authorized bounds. For a consequential gap or contradiction in the spec, return the concrete issue, evidence and affected work through existing coordination. Pause dependent work. If the user declines or defers reopening planning and the issue still blocks execution, report the blocker and its remaining `independent_task_ids`. Continue authorized independent work while it is available. Preserve and coherently yield actual progress before Planner revises. When resumed, read the current tasks and relevant Revision History. Reconcile earlier checks, dispositions and partial work against their original plan with help from Git. A reused number cannot transfer an exception. Supply a cumulative return and repeat affected verification as required.
 
 ## Standalone use
 

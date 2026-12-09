@@ -6,10 +6,15 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / ".codex/skills/orchestrator-flow/scripts"))
+ROOT = Path(__file__).resolve().parents[1]
+CODEX = ROOT / ".codex/skills/orchestrator-flow"
+CLAUDE = ROOT / ".claude/skills/orchestrator-flow"
+sys.path[:0] = [str(CODEX / "scripts"), str(CODEX / "codex-hosted"), str(CLAUDE / "scripts")]
+import codex_guest
+import guest
 from flow_fixtures import Flow, finding, reference
 from read_spec_body import numbered_tasks
-from validate_orchestrator_artifacts import append_entry, prepare_handoff
+from validate_orchestrator_artifacts import HandoffError, append_entry, prepare_handoff, record_handoff
 from workflow_artifacts import ValidationError
 from workflow_protocol import replay, resume_action
 
@@ -22,6 +27,33 @@ class AdaptiveContinuationTests(unittest.TestCase):
             flow.authorize()
         flow.start_coding()
         return flow
+
+    def test_both_guest_guards_use_actual_coding_authority(self):
+        proactive = self.coding("proactive")
+        context = proactive.context("Coder")
+        for launcher in (guest, codex_guest):
+            with self.subTest(launcher=launcher.__name__):
+                active = replay(proactive.log)
+                self.assertEqual(active.coding_basis(), reference("1"))
+                launcher.authorize(active, context)
+                with self.assertRaises(ValidationError):
+                    launcher.authorize(active, dict(context, trigger_event_id="1"))
+                active.status = "coding_complete"
+                with self.assertRaises(ValidationError):
+                    launcher.authorize(active, context)
+
+                for decision in (None, "denied"):
+                    flow = Flow(autonomy="proactive" if decision else "delegated").finish_spec()
+                    flow.review("spec")
+                    if decision:
+                        flow.authorize(decision=decision)
+                    state = replay(flow.log)
+                    # Isolate the authority guard with otherwise eligible dispatch metadata.
+                    state.starts["Coder"] = context
+                    state.status = "coding_in_progress"
+                    self.assertIsNone(state.coding_basis())
+                    with self.assertRaises(ValidationError):
+                        launcher.authorize(state, context)
 
     def test_coder_redirect_waits_for_yield_and_renewed_delegated_authority(self):
         flow = self.coding()
@@ -60,6 +92,17 @@ class AdaptiveContinuationTests(unittest.TestCase):
         flow.authorize()
         self.assertEqual(replay(flow.log).next_action(), "resume_coder_against_current_plan")
         flow.start_coding(continuation=original["trigger_event_id"])
+        state = replay(flow.log)
+        activation = flow.log["history"][-1]["details"]
+        first_start = flow.log["history"][int(original["trigger_event_id"]) - 1]["details"]
+        self.assertNotEqual(activation["source_ref"], first_start["source_ref"])
+        self.assertNotEqual(activation["authorization_ref"], first_start["authorization_ref"])
+        for prompt in (guest.prompt(state, original, {}, "task_log.json", CLAUDE, sys.executable, "", None),
+                       codex_guest.prompt(state, original, {}, "task_log.json", CODEX, "")):
+            start = next(line for line in prompt.splitlines() if line.startswith("Active start: "))
+            self.assertEqual(json.loads(start.removeprefix("Active start: ").removesuffix(".")), activation)
+            self.assertIn(json.dumps(original), prompt)
+            self.assertIn(flow.log["branch_context"]["baseline_commit"], prompt)
         flow.code_output(progress=True)
         flow.review("code")
         flow.complete()
@@ -81,6 +124,83 @@ class AdaptiveContinuationTests(unittest.TestCase):
         flow.spec_output("tasks", consolidated=True)
         self.assertEqual(replay(flow.log).next_action(), "obtain_tasks_approval")
         self.assertEqual(flow.log["history"][int(request) - 1]["requestor"], "Coder")
+
+    def test_guided_refusal_closes_only_the_redirect(self):
+        for decision, independent in (("denied", []), ("denied", ["2"]), ("deferred", []), ("deferred", ["2"])):
+            with self.subTest(decision=decision, independent=independent):
+                flow = self.coding("guided")
+                context = flow.context("Coder")
+                blocker = {"id": "format", "operation": "Serialize output", "task_ids": ["1"],
+                           "reason": "The output format is unresolved.", "attempts": [],
+                           "evidence": ["The plan names two formats for the same result."],
+                           "depends_on": ["format decision"], "independent_task_ids": independent,
+                           "required_authorization": "Select a format or defer this operation."}
+                report = {"invocation": context, "summary": "Task 1 is waiting for a format decision.",
+                          "yielded": True, "blockers": [blocker],
+                          "task_progress": [{"task_id": "1", "status": "pending"},
+                                            {"task_id": "2", "status": "pending" if independent else "completed"}]}
+                flow.log = prepare_handoff(flow.log, report)
+                request = flow.redirect("Reopen the format decision.", earliest="design", requestor="Coder",
+                                        references=[reference(flow.log["history"][-1]["id"])])
+                flow.authorize("external_operation", decision=decision, operation="resolve-stage-reentry")
+                direction = flow.log["history"][-1]["details"]
+                direction.update(scope=request, references=[reference(request)],
+                                 user_statement="Keep planning closed. Continue independent checks.")
+                state = replay(flow.log)
+                self.assertIsNone(state.pending_reentry)
+                self.assertEqual(state.active_context("Coder"), context)
+                self.assertEqual(state.next_action(), "continue_coder" if independent else "resolve_scoped_blocker")
+                self.assertEqual(state.authorizations[flow.log["history"][-1]["id"]]["decision"], decision)
+                # When the independent work is done, the underlying issue still blocks task 1.
+                if independent:
+                    blocker["independent_task_ids"] = []
+                    report["task_progress"][1]["status"] = "completed"
+                    report["summary"] = "Independent checks complete. Task 1 still needs a format."
+                    flow.log = prepare_handoff(flow.log, report)
+                self.assertEqual(replay(flow.log).next_action(), "resolve_scoped_blocker")
+                # A real clarification lets the same assignment finish and reach both ordinary gates.
+                flow.authorize("external_operation", operation="clarify-assignment")
+                flow.log["history"][-1]["details"].update(scope=context["trigger_event_id"],
+                    user_statement="Use the existing canonical format as originally specified.")
+                flow.code_output()
+                self.assertEqual(replay(flow.log).next_action(), "start_reviewer_review")
+                flow.review("code")
+                self.assertEqual(replay(flow.log).next_action(), "obtain_final_user_acceptance")
+                flow.complete()
+                self.assertEqual(replay(flow.log).status, "implementation_complete")
+
+    def test_pre_revision_yield_cannot_release_the_resumed_writer(self):
+        flow = self.coding("proactive")
+        context = flow.context("Coder")
+        yielded = {"invocation": context, "summary": "Yielded at the published checkpoint.", "yielded": True}
+        flow.log = prepare_handoff(flow.log, yielded)
+        previous_yield = flow.log["history"][-1]["id"]
+        flow.redirect("Correct the remaining task plan.", earliest="tasks", requestor="Coder",
+                      references=[reference(previous_yield)])
+        flow.start_spec_revision("Coder", "tasks")
+        flow.spec_output("tasks", consolidated=True)
+        flow.review("spec")
+        flow.start_coding(continuation=context["trigger_event_id"])
+        with TemporaryDirectory() as directory:
+            path = Path(directory, "task_log.json")
+            path.write_text(json.dumps(flow.log), encoding="utf-8")
+            for intervening_report in (False, True):
+                if intervening_report:
+                    record_handoff(path, {"invocation": context, "summary": "Working on the revised plan."})
+                before = path.read_bytes()
+                with self.assertRaisesRegex(HandoffError, f"recording_error: .*event {previous_yield}"):
+                    record_handoff(path, yielded)
+                self.assertEqual(path.read_bytes(), before)
+                log = json.loads(before)
+                self.assertEqual(replay(log).inflight, "Coder")
+                observed = prepare_handoff(log, yielded)["history"][-1]
+                result = resume_action(log, {"delivery": "delivered", "unrecorded_output": observed})
+                self.assertEqual(result["action"], "establish_invocation_liveness")
+            # Native reconciliation can establish a distinct current turn with the exact same payload.
+            current = append_entry(path, {"actor": "Coder", "requestor": "Planner",
+                                          "event": "coding-updated", "details": yielded})
+            self.assertIsNone(replay(current).inflight)
+            self.assertEqual(current["history"][-1]["details"], yielded)
 
     def test_tightening_during_consolidated_drafting_preserves_the_return(self):
         flow = Flow(autonomy="delegated")

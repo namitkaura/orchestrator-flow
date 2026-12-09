@@ -20,13 +20,10 @@ from pathlib import Path
 import re
 import sys
 
-from workflow_artifacts import ValidationError, json_values_equal, require
-from workflow_protocol import replay
+from workflow_artifacts import ValidationError, require
+from workflow_protocol import WRAPPERS, replay
 from validate_orchestrator_artifacts import append_entry, record_handoff
 
-WRAPPER_KEYS = ("spec_change_wrapper", "spec_review_wrapper", "change_wrapper", "review_wrapper")
-RETURN_EVENTS = {"Planner": {"spec-updated"}, "Architect": {"spec-reviewed"}, "Reviewer": {"code-reviewed"},
-                 "Coder": {"coding-complete", "coding-phase-complete", "coding-updated"}}
 RUN_ORIGINS = {"coordinator", "peer"}
 # Notification text is XML-escaped and control tags may be neutralized; such text is not the original return.
 ALTERED_INLINE = re.compile(r"\[harness:|&(?:lt|gt|amp|quot);|<\\[A-Za-z]")
@@ -251,16 +248,7 @@ def read_guest_output(path):
 
 
 def payload(entry):
-    return next((entry[key] for key in WRAPPER_KEYS if key in entry), entry.get("details"))
-
-
-def already_recorded(log, value):
-    """Compare a return only with its lead's latest recorded return, so a later identical report still records."""
-    invocation = value.get("context") or value.get("invocation")
-    role = invocation.get("role") if isinstance(invocation, dict) else None
-    latest = next((entry for entry in reversed(log["history"]) if entry["actor"] == role
-                   and entry["event"] in RETURN_EVENTS.get(role, ())), None)
-    return latest["id"] if latest and json_values_equal(payload(latest), value) else None
+    return entry.get(WRAPPERS.get(entry["event"], "details"))
 
 
 def title(finding):
@@ -270,7 +258,7 @@ def title(finding):
 
 def observed_capability(state, entry, record):
     """Report the model and effort the transcript shows, flagging a mismatch with the recorded assignment."""
-    if record is None or entry["actor"] not in RETURN_EVENTS:
+    if record is None or (entry["event"] not in WRAPPERS and entry["event"] != "coding-updated"):
         return {}
     model, effort = record.get("message", {}).get("model"), record.get("effort")
     if not model and not effort:
@@ -341,10 +329,6 @@ def record_return(args):
         source = "transcript"
         agent_id = agent_id or record.get("agentId")
     log_path = Path(args.log)
-    log = json.loads(log_path.read_bytes().decode("utf-8-sig"))
-    duplicate = already_recorded(log, value)
-    if duplicate:
-        raise RecorderError("already_recorded", f"this return is already recorded as event {duplicate}; nothing was written")
     candidate = record_handoff(log_path, value, args.workspace)
     return summary(candidate, source, record, agent_id)
 

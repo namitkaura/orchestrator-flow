@@ -38,6 +38,24 @@ def feedback(flow):
 
 
 class RecoveryAndReviewTests(unittest.TestCase):
+    def test_retry_after_failure_respects_pause_reentry_and_delivery(self):
+        failed = coding_flow()
+        failed_role(failed, "Coder")
+        paused = deepcopy(failed)
+        paused.authorize("external_operation", decision="deferred", operation="continue-workflow")
+        paused.log["history"][-1]["details"]["scope"] = paused.log["feature"]
+        redirected = deepcopy(failed)
+        redirected.redirect("Revise the remaining verification procedure.", earliest="tasks")
+        for flow, expected in ((failed, "retry_role"), (paused, "await_user_continuation"),
+                               (redirected, "yield_coder_for_stage_reentry")):
+            for invocation in ("paused", "completed", "not_started"):
+                with self.subTest(expected=expected, invocation=invocation):
+                    observation = {"delivery": "delivered", "invocation": invocation}
+                    self.assertEqual(resume_action(flow.log, observation)["action"], expected)
+                    observation["delivery"] = "failed"
+                    self.assertEqual(resume_action(flow.log, observation)["action"],
+                                     "obtain_checkpoint_recovery_direction")
+
     def test_explicit_user_nit_fix_uses_existing_repair_path(self):
         for phase in ("spec", "code"):
             for level in ("basic", "standard", "maximum"):

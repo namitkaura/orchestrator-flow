@@ -26,7 +26,7 @@ import time
 from codex_app_server import AppServer, AppServerExitUnconfirmed, stop
 from validate_orchestrator_artifacts import prepare_handoff, read_json
 from workflow_artifacts import ValidationError, require
-from workflow_protocol import replay
+from workflow_protocol import activation_entry, replay
 
 HERE = Path(__file__).resolve().parent
 LEADS = {"Planner": "spec-change-wrapper", "Architect": "spec-review-wrapper",
@@ -436,12 +436,10 @@ def stop_helper(scratch):
 def authorize(state, invocation):
     if invocation["role"] == "Coder":
         start = state.starts.get("Coder", {})
-        authorization = state.authorizations.get(state.coding_authorization, {})
         require(invocation["trigger_event_id"] == start.get("trigger_event_id")
                 and state.status in {"coding_in_progress", "blocked"}
-                and authorization.get("kind") == "coding" and authorization.get("decision") == "granted"
-                and authorization.get("scope_epoch") == state.scope_epoch,
-                "Coder needs current explicit coding authorization for this assignment.")
+                and state.coding_basis(),
+                "Coder needs current coding authorization for this assignment.")
 
 
 def shape(role):
@@ -463,6 +461,7 @@ def prompt(state, invocation, routes, log_ref, skill, context):
                                 "error from your own sandbox is an environment limit: rerun that check through your "
                                 "runner helper; it is not a finding.")
     expected = shape(role)
+    start = activation_entry(state.log["history"], invocation["trigger_event_id"]) or {}
     return f"""This is an Orchestrator Flow assignment from a Claude Code Orchestrator. You are the {role}.
 Read {skill}/SKILL.md, your role contract {skill}/references/{role.lower()}.md and {skill}/references/assurance.md,
 and the protocol sections they cite. Follow the consumer's project instructions. Run the skill's workflow
@@ -482,7 +481,7 @@ Use this invocation: {json.dumps(invocation)}.
 Feature: {state.log['feature']}. Authoritative log: {log_ref}.
 Branch and baseline: {json.dumps(state.log['branch_context'])}.
 Artifacts: {json.dumps(state.artifacts)}. Approval bases: {json.dumps(state.approvals)}.
-Active start: {json.dumps(state.entries.get(invocation['trigger_event_id'], {}).get('details', {}))}.
+Active start: {json.dumps(start.get('details', {}))}.
 Helper routes: {json.dumps(routes)}.
 
 Assignment context:

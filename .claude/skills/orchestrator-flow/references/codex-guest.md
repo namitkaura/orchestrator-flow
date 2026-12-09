@@ -10,7 +10,7 @@ Use `scripts/codex_guest.py` when an accepted lead assignment resolves to the `c
 
 ## Launch
 
-Record the role's start event and deliver the log checkpoint as for any lead. Then pass UTF-8 request JSON with the logical `invocation` (`role`, `trigger_event_id`, `attempt`) and `context`: the goal, governing decisions, artifact and output references, and bounded evidence the role needs. For a continuing assignment, include the `resume` handle from the previous launch, or `{"feature", "role", "trigger_event_id", "thread"}` with the recorded `context_id` as `thread`.
+Record the role's start event and deliver the log checkpoint as for any lead. Then pass UTF-8 request JSON with the logical `invocation` (`role`, `trigger_event_id`, `attempt`) and `context`: the goal, governing decisions, artifact and output references, and bounded evidence the role needs. For a continuing assignment, pass the launcher's returned `resume` object unchanged. If the handle is missing, confirm the native thread before using a role-reported `context_id` to reconstruct it.
 
 ```text
 <skill-python> <skill-dir>/scripts/codex_guest.py run --workspace <consumer-root> --log <task-log-ref> --request <request.json|-> --stop-file <unused-path> --steer-file <unused-path>

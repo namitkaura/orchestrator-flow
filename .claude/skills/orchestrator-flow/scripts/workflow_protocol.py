@@ -53,6 +53,32 @@ def log_locations(log):
                 [e["details"]["to_dir"] for e in log["history"] if e["event"] == "feature-relocated"]))
 
 
+def activation_entry(history, trigger):
+    """Resolve a logical start or its latest continuation in this history prefix."""
+    return next((entry for entry in reversed(history) if entry["id"] == trigger
+                 or entry["event"] == "coding-started" and
+                 entry["details"].get("continuation_ref", {}).get("event_id") == trigger), None)
+
+
+def matching_return(history, value):
+    """Check the latest lead return, and any matching yield from before Coder resumed."""
+    context = value.get("context") or value.get("invocation")
+    if not isinstance(context, dict):
+        return None
+    role = context.get("role")
+    returns = (entry for entry in reversed(history) if entry["actor"] == role and
+               (entry["event"] in WRAPPERS or entry["event"] == "coding-updated"))
+    latest = next(returns, None)
+    if latest and json_values_equal(latest[WRAPPERS.get(latest["event"], "details")], value):
+        return latest["id"]
+    if role == "Coder" and value.get("yielded") is True:
+        start = activation_entry(history, context.get("trigger_event_id"))
+        if start and "continuation_ref" in start.get("details", {}):
+            return next((entry["id"] for entry in returns if entry["event"] == "coding-updated"
+                         and int(entry["id"]) < int(start["id"]) and json_values_equal(entry["details"], value)), None)
+    return None
+
+
 def version_at(log, event_count):
     transitions = [e for e in log["history"] if e["event"] == "workflow-version-advanced"]
     for entry in reversed(transitions):
@@ -866,6 +892,8 @@ class Replay:
                 require(self.pending_reentry and details["scope"] == self.pending_reentry["id"]
                         and {"event_id": details["scope"], "kind": "event"} in details["references"],
                         "Direction must cite the pending redirect")
+                if details["decision"] != "granted":
+                    self.pending_reentry = None
             elif kind == "external_operation" and details["operation"] == "continue-workflow":
                 require(details["scope"] == self.log["feature"], "Pause or continuation must name this feature")
                 self.paused = details["decision"] != "granted"
@@ -1262,7 +1290,7 @@ def replay(raw_log, reader_version=None, previous=None, *, new=False):
 def resume_action(log, observations=None, reader_version=None):
     state = replay(log, reader_version)
     observations = observations or {}
-    action = state.next_action()
+    workflow_action = action = state.next_action()
     delivery = observations.get("delivery", "unknown")
     unpublished_redirect = delivery == "uncommitted" and state.pending_reentry and state.inflight
     if delivery != "delivered" and not unpublished_redirect:
@@ -1276,7 +1304,14 @@ def resume_action(log, observations=None, reader_version=None):
         candidate["history"].append(output)
         candidate["status"] = output.get("status")
         replay(candidate, previous=log)
-        action = "record_recovered_output"
+        if (output["event"] == "coding-updated" and output["details"].get("yielded")
+                and matching_return(log["history"], output["details"])):
+            # The same payload can occur in a later native turn. Keep current
+            # ownership until the Orchestrator determines which turn it saw.
+            if workflow_action == "recover_invocation_or_output":
+                action = "establish_invocation_liveness"
+        else:
+            action = "record_recovered_output"
     elif observations.get("unrecorded_approval") is not None:
         approval = observations["unrecorded_approval"]
         require(isinstance(approval, dict) and approval.get("event") in {
@@ -1287,20 +1322,18 @@ def resume_action(log, observations=None, reader_version=None):
         candidate["status"] = approval.get("status")
         replay(candidate, previous=log)
         action = "record_recovered_approval"
-    elif state.inflight:
+    elif state.inflight and workflow_action == "recover_invocation_or_output":
         invocation = observations.get("invocation", "unknown")
-        if action == "recover_invocation_or_output":
+        if (delivery == "delivered" and state.last_error and invocation in {"completed", "paused", "not_started"}
+                and state.role_recovery_gate(state.last_error["invocation"]) is None):
+            action = "retry_role"
+        else:
             action = {"running": "recover_running_invocation", "completed": "record_recovered_output", "paused": "continue_existing_role_context",
                       "not_started": "invoke_recorded_role"}.get(invocation, "establish_invocation_liveness")
             if state.inflight == "Coder" and invocation == "completed":
                 action = "recover_cumulative_coder_output"
-    elif observations.get("artifact_handoff_pending"):
+    elif not state.inflight and observations.get("artifact_handoff_pending"):
         action = "recover_required_role_return"
-    if (delivery == "delivered" and state.last_error and state.inflight
-            and not observations.get("unrecorded_output") and not observations.get("unrecorded_approval")
-            and observations.get("invocation") in {"completed", "paused", "not_started"}
-            and state.role_recovery_gate(state.last_error["invocation"]) is None):
-        action = "retry_role"
     version = reader_version or workflow_version()
     advance = (delivery == "delivered" and version_tuple(version) >= (2, 2, 0)
             and version_tuple(version) > version_tuple(state.version)
@@ -1308,7 +1341,7 @@ def resume_action(log, observations=None, reader_version=None):
             and (not state.inflight or observations.get("invocation") in {"paused", "not_started"}))
     role = state.inflight or ({"spec_in_progress": "Planner", "coding_in_progress": "Coder", "blocked": "Coder"}.get(state.status))
     active = state.active_context(role) if role in state.starts else None
-    return {"status": state.status, "action": action, "workflow_action": state.next_action(),
+    return {"status": state.status, "action": action, "workflow_action": workflow_action,
             **({"version_action": "advance_workflow_version", "installed_version": version} if advance else {}),
             "active_assignment": deepcopy(active),
             "capability": state.assignment(state.config, role, active) if active else None,

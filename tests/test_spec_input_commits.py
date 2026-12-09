@@ -109,6 +109,16 @@ class SpecInputTests(unittest.TestCase):
         with self.assertRaisesRegex(ValidationError, last):
             record_push_attempt(self.repo, self.flow.log)
 
+    def test_historical_external_grant_ignores_unknown_limit_fields(self):
+        self.checkpoint()
+        external = self.add_input()
+        grant = self.decide(external)
+        grant["details"]["limits"]["obsolete"] = {"event_id": "999", "kind": "authorization"}
+        self.checkpoint(first=int(grant["id"]))
+        self.push()
+        self.candidate()
+        self.assertEqual(inspect_delivery(self.repo, self.flow.log)["delivery"], "delivered")
+
     def test_missing_malformed_and_superseded_authority(self):
         self.checkpoint()
         commit = self.add_input()
