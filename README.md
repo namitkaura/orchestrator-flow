@@ -1,6 +1,6 @@
 # Orchestrator Flow
 
-Orchestrator Flow takes a proposal or bug report through **Planner → Architect → Coder → Reviewer**, coordinated by **Orchestrator**, with configurable Autonomy, independent review, an append-only task log and checkpoints pushed to a feature branch. Either Codex or Claude Code can host the workflow and delegate lead and helper assignments to the other provider. Both integrations run through links to the same checkout. v2.4.0 adds Autonomy and lets an active feature return to the role that owns a correction while preserving work, authority and review evidence.
+Orchestrator Flow takes a proposal or bug report through **Planner → Architect → Coder → Reviewer**. Orchestrator coordinates the roles, records decisions in an append-only task log and publishes checkpoints to a feature branch. Codex and Claude Code can each host the workflow and delegate leads or helpers to the other provider. Both integrations install through links to the same checkout. **v2.4.0** adds configurable Autonomy and lets active features return to the role that owns a correction. [Release notes](https://github.com/namitkaura/orchestrator-flow/releases/tag/v2.4.0)
 
 | Platform | Entry point and files | Status |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ Orchestrator Flow takes a proposal or bug report through **Planner → Architect
 In v2 (Codex and Claude Code):
 
 - **Roles.** Orchestrator talks to you and owns configuration, approvals, the task log, known issues, log checkpoints and recovery. Planner writes the requirements, design and tasks. Coder implements the tasks with separate Red and Green steps. Architect and Reviewer review read-only. Helpers started by a lead explore or run checks without editing.
-- **Gates.** You approve the requirements, design and tasks in turn, then authorize coding after Architect's review. After Reviewer accepts the implementation, you give explicit feature acceptance.
+- **Gates.** Autonomy determines when you approve the specification and authorize coding. Independent Architect and Reviewer work and your explicit final acceptance apply in every mode. [Autonomy and approval gates](#autonomy-and-approval-gates)
 - **Artifacts.** A feature's documents, `task_log.json` and `known-issues.md` live under the selected project's `.docs/specs/{feature}/`, relative to the repository root. Explicit placement takes precedence; a clear proposal location establishes a nested project specs root. Ambiguity is resolved before initialization. Explicit path-only relocation preserves historical wrappers, versions, approvals and checkpoint provenance; relocated histories require runtime 2.1.1+. With 2.1.3, you can authorize an external commit by its full SHA, including a continuity handoff, a binary, or a mix of ordinary files. Orchestrator records that decision on the feature branch. Existing roles and approvals govern subsequent work.
 - **Branches and checkpoints.** Work stays in your existing checkout, unless you ask for a worktree, on one feature branch: the branch you name, otherwise exactly the feature name, keeping any release version it has (for example `v2.1.0-claude-code-integration` or `unique-lines`), never with a `codex/`, `claude/` or other prefix. Every artifact and log checkpoint is committed and pushed to that branch, never to the integration branch. A failed push pauses the workflow until you decide.
 - **Interruptions.** Invoke the workflow again for the feature, and it continues from the task log and Git.
@@ -158,17 +158,40 @@ Planner prepares the specification for the assigned Coder. Requirements define o
 
 Keep Red and Green steps separate and plan what evidence will establish acceptance. Test-Maintenance normally comes toward the end. Schedule relevant maintenance before formal or costly evidence collection when that work affects evidence validity. Final Verification reports results without making repairs. In phased work, the last Coder remains responsible for whole-feature integration, maintenance and final Verification.
 
+### Autonomy and approval gates
+
+Autonomy sets how independently agents can decide and proceed within your scope. Capability selects their providers, models and effort. Assurance sets review depth and verification obligations. You can combine any Assurance level with any Autonomy level.
+
+| Autonomy | Planner judgment | Routine user gates after configuration |
+| --- | --- | --- |
+| Guided (`guided`) | Consult you on meaningful alternatives and recommend a choice. | **5.** Approve Requirements, Design and Tasks individually before dependent work. Authorize coding after Architect acceptance. Give final acceptance after Reviewer. |
+| Delegated (`delegated`, default) | Choose a reasonably clear in-scope course. Consult you when consequential alternatives are close. | **2.** After Architect reviews the complete specification, authorize the consolidated plan and coding together. Give final acceptance after Reviewer. |
+| Proactive (`proactive`) | Choose and justify a defensible in-scope course, including among similarly good alternatives. | **1.** The accepted standing delegation covers implementation after Architect acceptance. Give final acceptance after Reviewer. |
+
+These counts exclude initial configuration and decisions you expressly reserve or that require new authority. Delegated and Proactive let Planner develop all three documents continuously and return one coherent specification for Architect.
+
+### Changes during a feature
+
+You can ask Orchestrator for a change or a renewed assessment at any point before final acceptance, including after Reviewer has accepted the implementation. An implementation-only correction goes to Coder and then Reviewer. A request for another assessment goes to Architect or Reviewer with the applicable handoff. Routine clarification and debugging stay with the responsible assignment.
+
+For a **material specification change**, Planner revises the earliest affected document and its dependencies, then Architect independently reviews the revision. If Coder discovers the issue, Guided asks you whether to reopen planning. Delegated and Proactive can reopen it within scope. Guided retains individual approval gates for the affected documents. After Architect accepts a materially revised plan, Guided and Delegated require renewed user coding authorization. Honor an earlier explicit grant only when it covers that reviewed work. Proactive can resume under the existing in-scope delegation. An editorial correction can carry an existing approval forward after independent assessment of its actual impact.
+
+The task log records who requested re-entry. The current writer keeps ownership until a coherent yield or handoff. Declining or deferring re-entry closes that request. Coder can continue authorized independent tasks and report any remaining blocker for direction.
+
+Completed tasks keep their numbers, wording and checkmarks. Planner can insert prerequisites and reorder or renumber the unfinished tail. If an unfinished task among later completed tasks needs to move or change, its old number stays as a struck-through, checkbox-free entry naming its replacements. Coder reconciles partial work and evidence against the plan under which they were produced, then resumes the original unfinished assignment against the reviewed revision. Reviewer assesses the whole implementation. A change after final acceptance starts a new feature or patch.
+
 ### Configuration
 
-On first setup, Orchestrator establishes repository defaults with you in the consuming repository's committed `.orchestrator-flow.json`; don't put them in `AGENTS.md`. The defaults set an assurance level and, separately, a model and effort for Planner, Architect, Coder, Reviewer and helpers, with an optional separate assignment for exploration helpers.
+On first setup, Orchestrator establishes repository defaults with you in the consuming repository’s committed `.orchestrator-flow.json`. It holds `assurance_level`, per-host role and helper assignments in `capability_defaults`, and an optional `autonomy_level`. Omitting Autonomy selects Delegated. A supported feature log without that setting also uses Delegated for subsequent decisions, preserving its recorded decisions and limits.
 
-At the start of each feature, Orchestrator reads the defaults, assesses the proposal and recommends a complete configuration with a reason for each choice. You accept it or override any part. The accepted configuration is recorded in the task log before Planner runs, and it governs on resume. Changing the defaults affects later features; changing a running feature's settings takes a recorded override, and accepting a feature's settings never changes the defaults.
+At feature start, Orchestrator recommends a complete configuration and records your acceptance or adjustments before Planner begins. Repository-default edits affect new features. To change Autonomy on an active feature, give Orchestrator an override. It records the change and applies it prospectively at a coherent boundary. Existing approvals, evidence, specific denials and reserved decisions continue to govern their scope. You can also explicitly pause the feature.
 
 Suggested Claude Code defaults:
 
 ```json
 {
   "assurance_level": "standard",
+  "autonomy_level": "delegated",
   "capability_defaults": {
     "claude-code": {
       "planner": {"model": "opus", "reasoning_effort": "xhigh"},
@@ -189,6 +212,7 @@ An illustrative Codex default file follows. Replace `YOUR_AVAILABLE_MODEL` and c
 ```json
 {
   "assurance_level": "standard",
+  "autonomy_level": "delegated",
   "capability_defaults": {
     "codex": {
       "planner": {"model": "YOUR_AVAILABLE_MODEL", "reasoning_effort": "high"},
@@ -219,18 +243,6 @@ Create corresponding Architect, Coder, Reviewer and helper definitions with the 
 
 If an assignment can't be honored, or a lead or helper reaches a model limit, Orchestrator pauses the affected work and asks whether to choose another assignment or wait. It never silently falls back or changes assurance with a model substitution. An explicit `platform_default` value or a `not_supported` effort is a native limitation that Orchestrator discloses for you to accept. The configuration schema also accepts `github-copilot` and `cursor` keys, which don't imply v2 support in those integrations.
 
-Autonomy is independent of Assurance and Capability. Set an optional repository default with `autonomy_level` or choose a value for just one feature. The built-in default is Delegated. Recorded feature settings and real user decisions govern resumption.
-
-| Mode | Routine user gates after configuration |
-| --- | --- |
-| Guided (`guided`) | Requirements, Design and Tasks approvals, then separate coding authorization after Architect, and final acceptance |
-| Delegated (`delegated`) | One consolidated specification and coding authorization after Architect, then final acceptance |
-| Proactive (`proactive`) | Final acceptance. Accepted standing delegation covers in-scope coding after Architect. |
-
-All three use real Architect and Reviewer work at the selected Assurance. Guided retains predictable review-repair limits. Delegated and Proactive reassess repair effort against progress and likely benefit. Specific user limits, reserved choices and consequential exceptions still apply. You can change Autonomy prospectively or pause a feature.
-
-Before final acceptance, request a planning change, implementation-only correction or renewed independent assessment through Orchestrator. A Coder who discovers a consequential specification defect uses the same redirect to Planner. Orchestrator preserves the original writing assignment until it yields, then resumes unfinished implementation when the reviewed plan and applicable authority are in place. Revised task plans keep completed task numbers and definitions, reorder unfinished work, and show a superseded gap as a struck-through entry with no checkbox.
-
 ### Cross-provider delegation
 
 Set `provider` to `codex` or `claude-code` on any lead or helper assignment and choose a model and effort supported by that provider. An assignment with no `provider` uses the active Orchestrator's platform in `capability.platform`, even if the helper's lead runs on the other provider. If the lead cannot dispatch the accepted helper, Orchestrator can coordinate it and return the evidence to that lead.
@@ -241,7 +253,9 @@ Install both integrations from the same v2.4.0 checkout. Codex hosts Claude gues
 
 #### Continue the whole workflow across hosts
 
-The active Orchestrator owns approvals and the task log. You can continue in the other host at a coherent role boundary with an explicit capability override. The successor recovers recorded approvals, completed work and delivered checkpoints from the task log and Git. Native session handles belong to their original host. On Windows, v2.3.0 validated Codex → Claude Code → fresh Codex continuation and recovery on one live disposable feature through delivered final acceptance. [Shared delegation contract](.docs/v2.2.0/shared-heterogeneous-delegation-contract.md) · [v2.3.0 native validation](.docs/v2.3.0/candidate-validation.md#recovery-of-the-same-disposable-feature)
+At a coherent boundary, the incoming host records your accepted Capability override and recovers the feature from the delivered task log and Git. It can establish which plan was reviewed, which coding authority applies, what work is complete and which assignment to continue. Native session handles belong to their originating host. v2.3.0 demonstrated a live Codex → Claude Code → fresh Codex handoff. [Shared delegation contract](.docs/v2.2.0/shared-heterogeneous-delegation-contract.md) · [v2.3.0 validation](.docs/v2.3.0/candidate-validation.md#recovery-of-the-same-disposable-feature)
+
+Two Windows exercises demonstrated adaptive continuation in v2.4.0. In **Delegated**, Claude Code delivered a user-directed plan revision with two tasks already complete. Codex recovered the renewed coding gate and resumed the original Coder assignment after authorization. In **Proactive**, a Claude Code host kept control while its Codex guest Coder discovered a specification discrepancy. After Planner corrected the spec and Architect accepted it, the same guest resumed under standing delegation. Both features reached independent Reviewer acceptance and delivered final test acceptance. [v2.4.0 validation and limits](.docs/handoffs/orchestrator-flow-planning.md#v240-release-validation)
 
 At every Assurance level, procedural deviations with no material effect on the outcome, required evidence, authority, preservation or recoverability are nonblocking. A producer corrects its own return in the same assignment when validation or reliable use requires it. Orchestrator records authentic returns as received, handles recording errors, and resolves validator refusals before dependent work. Applicable verification evidence carries forward through recovery.
 
@@ -256,9 +270,11 @@ Python 3.13's `tempfile.TemporaryDirectory` can create a private Windows directo
 | Initial review | Complete relevant scope with practical intended-use checks | Complete relevant scope with thorough, risk-proportionate adversarial scrutiny of integrated behavior and consequential failures | Complete systematic adversarial review with fresh verification |
 | Follow-up | Focused, expanding when consequences/evidence warrant | Focused, affected or full according to impact | Comprehensive on each required pass |
 | Remediation | Practical benefit, likelihood, consequences and total workflow cost | Stronger presumption toward robustness/repair | Rigorous repair; any deferral needs justification |
-| Further repair gate | Before a second repair-and-re-review cycle | Before a third | Rigorous loops with stalled-loop safeguards |
+| Guided repair allowance | One completed repair and re-review before further direction | Two completed cycles before further direction | Stall safeguards apply without a fixed cycle allowance |
 
 Each feature has one Assurance level, set separately from role models and efforts. Choose it based on the feature's consequences, such as exposure and reversibility, and your preference. Initial review covers the complete relevant work at every level. Architect and Reviewer assess it independently against the original objective and governing decisions. Basic and Standard follow-ups can reuse applicable evidence and expand with the impact of the change. Maximum retains comprehensive scrutiny and fresh verification on every required review pass.
+
+Under Delegated and Proactive, prior repair counts and repeated findings are reasons to reassess progress. Orchestrator weighs unresolved defects, credible alternatives and the likely benefit of another pass. Delegated seeks your direction for close consequential choices. Proactive can choose among defensible alternatives within scope. When no credible, proportionate repair remains, Orchestrator brings the remaining risk to you. Explicit repair limits, must-fix exceptions, failed or uncertain checkpoint delivery, and unsafe recovery still require the applicable user decision. A recorded pause or pending redirect takes precedence over an execution retry.
 
 Findings describe actual behavior and its consequences. A must-fix finding blocks acceptance without an explicit user exception. Nit-only reviews are accepted at every level, with nits recorded as known issues. Readiness claims are bounded by the review scope, applicable evidence and remaining limitations. Review acceptance, authorization to perform an operation and final feature acceptance are separate decisions. [Codex assurance](.codex/skills/orchestrator-flow/references/assurance.md) · [Claude Code assurance](.claude/skills/orchestrator-flow/references/assurance.md)
 
