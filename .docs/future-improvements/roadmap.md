@@ -1,6 +1,6 @@
 # Orchestrator Flow — Future Improvements Roadmap
 
-**Living planning record · December 7, 2026.** Repository: `namitkaura/orchestrator-flow`. This file is the **source of truth for the future improvement backlog, current desired behavior, open design decisions and potential release sequencing**. Read together with the [project planning handoff](../handoffs/orchestrator-flow-planning.md), which preserves released contracts, rationale, historical evidence, platform notes and new-thread re-entry. This roadmap does **not** approve implementation or override an agreed release-specific proposal.
+**Living planning record · December 9, 2026.** Repository: `namitkaura/orchestrator-flow`. This file is the **source of truth for the future improvement backlog, current desired behavior, open design decisions and potential release sequencing**. Read together with the [project planning handoff](../handoffs/orchestrator-flow-planning.md), which preserves released contracts, rationale, historical evidence, platform notes and new-thread re-entry. This roadmap does **not** approve implementation or override an agreed release-specific proposal.
 
 ## 0. Current priorities and status
 
@@ -25,6 +25,7 @@
 | **15** | Update legacy native integrations (GitHub Copilot and Cursor) | **Deferred, low priority**; separate native v2 update proposals needed |
 | **16** | Simplification of existing workflow safeguards | **Cross-cutting principle** for next release; standalone work unselected |
 | **17** | Role-instruction retention and long-lived agent context | **Deferred investigation**; suspected mechanism unverified; not in v2.3.0 scope |
+| **18** | Packaged installation and self-hosted workflow development | **Unselected**; candidate standalone maintenance release after v2.4.0 |
 
 **Important boundaries:** #2 is user-requested work routed through Orchestrator; #9 is Coder-discovered consequential specification correction; #8 preserves completed work while reorganizing unfinished tasks; #7 determines delegated judgment and gates. #13 is the separate, lower-priority problem of work already performed outside the workflow (direct user or other-agent edits, external Git history and truthful attribution). #3's exact user-authorized external-commit acknowledgment remains shipped, not reopened. #11's provider selection remains independent of Capability, Assurance and Autonomy. The v2.3.0 guidance strengthens substantive planning/review and proportionate continuation; it does not yet implement the next release's Autonomy or stage re-entry.
 
@@ -61,6 +62,7 @@ The workstreams belong together: autonomy determines how independently work adva
 | Task-log readability and state integrity | #1, #12 | Coordinate with actual future schema/approval changes when useful; no independent redesign selected. #12 remains deferred pending replay-compatibility disposition. |
 | Provider/platform expansion | #14, #15 | Separate unselected provider research and low-priority legacy modernization, driven by practical value. |
 | Role-instruction retention and long-lived agent context | #17 | Deferred, solution-neutral investigation; observe actual use of revised guidance before selecting technical changes. |
+| Packaged installation and self-hosting | #18; revises #15's installation bullet | Replace checkout symlinks with an explicit install step and one canonical source for shared files, then use the workflow for its own development. Must itself be built with the current process. |
 
 Keep private account/subscription, personal allowance, pricing and renewal details **out of Git**.
 
@@ -450,6 +452,55 @@ Potential candidates include redundant validation and delivery checks, restricti
 - [Codex subagent/custom-agent configuration](https://learn.chatgpt.com/docs/agent-configuration/subagents) — TOML `developer_instructions` and model/effort precedence.
 - [Codex developer-instruction compaction tests](https://github.com/openai/codex/blob/main/codex-rs/app-server/tests/suite/v2/multi_agent_v2_developer_instructions.rs) — prior implementation evidence to verify against actual host/runtime.
 - [Original standalone research note at the v2.2.0 planning baseline](https://github.com/namitkaura/orchestrator-flow/blob/61320f80ba6fcd5e59ed1179e8be6504599eda01/.docs/future-improvements/codex-custom-agents-and-context-retention.md) — historical wording, not a second active backlog entry.
+
+### 18. Packaged installation and self-hosted workflow development
+
+**Status:** Proposed December 9, 2026 during the v2.4.0 implementation review. Unselected. Not authority to change the AGENTS.md installation policy, repository layout or installation link targets; a release-specific proposal is required.
+
+**Motivation:**
+
+- **Installed equals checked out.** Both v2 integrations are installed by linking user-level skill and agent folders into this checkout. Any edit, including unfinished work on a feature branch, immediately becomes the workflow every consuming project runs. Pausing an Orchestrator Flow feature to work on another project exposes that project to unreleased code.
+- **Self-hosting is structurally unsafe today.** In any clone of this repository, Claude Code and Codex may load `.claude/skills/`, `.claude/agents/` and `.codex/skills/` as project-level copies. In a self-hosted run, Coder edits exactly those files on the feature branch, so the Orchestrator could record and validate its own task log with half-changed runtime code, and roles could receive contracts that are mid-change. A separate installed checkout does not remove this. The precedence between user-level and project-level copies is not established and should not be relied on.
+- **Duplication by policy.** The shared runtime files are byte-identical copies in each v2 integration, policed by `tests/test_runtime_parity.py`. `VERSION` and `templates` are mode `120000` symlinks, which require Windows symlink privileges and dedicated flattened-link tests.
+- **Value of self-hosting.** The v2.4.0 review found cross-component defects (guest launchers outside the implementation plan, recovery precedence) that the workflow's detailed design, Architect review against the codebase and cross-family Capability are designed to catch. Workflow changes currently get a much lighter planning artifact than the workflow itself requires.
+
+**Objective:** Keep one canonical source for shared files, install each integration through an explicit step that produces a self-contained bundle, keep the source outside the folders the tools load automatically, and change the installed version only on deliberate installation. This makes it safe to develop Orchestrator Flow with Orchestrator Flow.
+
+**Intended direction (subject to proposal):**
+
+- **Neutral source layout**, for example `src/shared/`, `src/claude/` and `src/codex/` (names to be decided). Shared runtime scripts, schemas, `requirements.txt`, `VERSION` and templates exist once.
+- **A small installer** (for example `install.py`) builds each bundle and atomically replaces the installed folder, leaving no stale files. It records the source commit and version in the installed bundle. Plugin or marketplace packaging is optional and can come later. If adopted, verify each host's naming of packaged skills and agents, including the `flow-*` delegation names.
+- **Installed bundles remain self-contained:** no access outside the bundle and no cross-integration runtime imports. Copying at install time preserves the purpose of the current AGENTS.md resource policy while retiring its symlink mechanism.
+- **Role contracts remain platform-specific.** Each platform keeps its own native instructions; packaging removes duplication of runtime files only.
+- **Startup guard:** Claude's startup check and Codex's skill startup refuse to run when the active skill directory lies inside the repository being changed.
+- **Copilot and Cursor remain deferred** (#15). The structure leaves room for them.
+
+**Consequential changes:**
+
+- AGENTS.md (layout, installation policy, parity and resource-link rules, validation commands) and the README installation instructions.
+- The parity test is replaced by a built-bundle content check, and the symlink resource tests by installed-resource checks.
+- Native harnesses and live kits run against a bundle built in a temporary location.
+- Embedded `.codex/skills/...` and `.claude/...` paths in the documentation are updated.
+- #15's "preserve the canonical VERSION/template symlink and repository installation policy" bullet is revised.
+
+**Self-hosting adoption (after packaging ships):**
+
+- Run explicitly requested features through the installed workflow in a development checkout.
+- This needs AGENTS.md changes: where workflow-run specs live here (`.docs/specs/{feature}/` or `.docs/v2.x.y/` proposals as inputs), and Git authority for an explicit run's checkpoint pushes to its feature branch.
+- Keep the ChatGPT proposal partnership as the source of input proposals.
+- Keep an outside cross-family review for shared-runtime releases until several self-hosted releases show that the in-workflow Architect and Reviewer catch comparable issues.
+- Start with a small, self-contained roadmap item.
+
+**Sequencing and version:** This must be built with the current process, because the self-hosting hazard exists until it lands. It is a natural standalone release after v2.4.0. No task-log or workflow-semantics change is expected; select the version in the proposal.
+
+**Verification:**
+
+- The built bundles contain exactly the canonical shared files.
+- An installed bundle works from a foreign working directory.
+- A reinstall removes stale files.
+- The startup guard fires for a skill inside the repository being changed.
+- Native harnesses pass against a built bundle.
+- Installation works on Windows without symlink privileges.
 
 ## 2. Compatibility, architecture and testing considerations
 
