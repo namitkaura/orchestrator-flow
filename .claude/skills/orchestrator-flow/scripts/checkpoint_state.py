@@ -157,8 +157,11 @@ def external_commit_prerequisites(repo, log, inputs, checkpoints, allow_pending)
         if entry["event"] != "user-authorization-recorded" or details["operation"] not in {"accept-spec-input-commit", "accept-external-commit"}:
             continue
         scope = details["scope"]
+        limits = details["limits"]
         require(entry["actor"] == entry["requestor"] == "User" and details["kind"] == "external_operation"
-                and details["user_statement"].strip() and details["limits"] == {"max_attempts": None, "additional_cycles": None, "phase": None}
+                and details["user_statement"].strip()
+                and isinstance(limits, dict) and all(key in limits and limits[key] is None
+                                                     for key in ("max_attempts", "additional_cycles", "phase"))
                 and not details["failed_attempts"] and not details.get("uncertain_attempts"),
                 f"Invalid authority for {details['operation']}")
         require(scope in inputs, f"Unaccounted-for commit: scope must match an exact ordinary commit ID: {scope}")
@@ -228,7 +231,7 @@ def external_commit_prerequisites(repo, log, inputs, checkpoints, allow_pending)
 
 def checkpoint_history(repo, log, allow_pending=False):
     """Account for every commit to be published from the recorded baseline."""
-    from workflow_protocol import feature_directory, log_locations
+    from workflow_protocol import activation_entry, feature_directory, log_locations
     baseline = log["branch_context"]["baseline_commit"]
     require(git(repo, "merge-base", "--is-ancestor", baseline, "HEAD", check=False).returncode == 0,
             "Feature baseline is not an ancestor of HEAD")
@@ -272,7 +275,7 @@ def checkpoint_history(repo, log, allow_pending=False):
             # Later retries/overrides cannot retroactively authorize its writer.
             recorded = checkpoint_log(repo, log, commit)["history"]
             require(recorded == log["history"][:len(recorded)], "Artifact checkpoint contains a different workflow history")
-            entry = next((e for e in recorded if e["id"] == match[1]), None)
+            entry = activation_entry(recorded, match[1])
             require(entry and entry["actor"] == match[2] and entry["event"] in {"spec-creation-started", "spec-revision-started", "coding-started", "coding-revision-started"}, "Checkpoint invocation is not a producer start")
             context = {"trigger_event_id": match[1], "role": match[2], "attempt": int(match[3])}
             failures = [e for e in recorded if e["event"] == "subagent-error" and e["details"]["invocation"]["trigger_event_id"] == match[1]]

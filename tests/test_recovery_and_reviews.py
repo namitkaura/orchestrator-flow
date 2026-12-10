@@ -9,8 +9,8 @@ from workflow_protocol import replay, resume_action
 from flow_fixtures import Flow, disposition, finding, reference, complete_flow, evidence
 
 
-def coding_flow(assurance="standard", policy="spec_user_code_auto"):
-    flow = Flow(assurance, policy).finish_spec()
+def coding_flow(assurance="standard", autonomy="guided"):
+    flow = Flow(assurance, autonomy).finish_spec()
     flow.review("spec")
     flow.authorize()
     flow.start_coding()
@@ -34,18 +34,34 @@ def allow_attempt(flow, role="Planner", count=1):
 
 
 def feedback(flow):
-    return flow.add("user-change-requested", "Orchestrator", "User",
-                    "spec_in_progress" if flow.log["status"] == "spec_in_progress" else "spec_changes_requested", details={
-                        "request": "Clarify the empty-input acceptance criterion.", "earliest_artifact": "requirements", "references": []})
+    return flow.redirect("Clarify the empty-input acceptance criterion.", earliest="requirements")
 
 
 class RecoveryAndReviewTests(unittest.TestCase):
+    def test_retry_after_failure_respects_pause_reentry_and_delivery(self):
+        failed = coding_flow()
+        failed_role(failed, "Coder")
+        paused = deepcopy(failed)
+        paused.authorize("external_operation", decision="deferred", operation="continue-workflow")
+        paused.log["history"][-1]["details"]["scope"] = paused.log["feature"]
+        redirected = deepcopy(failed)
+        redirected.redirect("Revise the remaining verification procedure.", earliest="tasks")
+        for flow, expected in ((failed, "retry_role"), (paused, "await_user_continuation"),
+                               (redirected, "yield_coder_for_stage_reentry")):
+            for invocation in ("paused", "completed", "not_started"):
+                with self.subTest(expected=expected, invocation=invocation):
+                    observation = {"delivery": "delivered", "invocation": invocation}
+                    self.assertEqual(resume_action(flow.log, observation)["action"], expected)
+                    observation["delivery"] = "failed"
+                    self.assertEqual(resume_action(flow.log, observation)["action"],
+                                     "obtain_checkpoint_recovery_direction")
+
     def test_explicit_user_nit_fix_uses_existing_repair_path(self):
         for phase in ("spec", "code"):
             for level in ("basic", "standard", "maximum"):
-                for policy in ("spec_user_code_auto", "all_user", "within_scope_auto"):
-                    with self.subTest(phase=phase, level=level, policy=policy):
-                        flow = Flow(level, policy).finish_spec() if phase == "spec" else coding_flow(level, policy)
+                for autonomy in ("guided", "delegated", "proactive"):
+                    with self.subTest(phase=phase, level=level, autonomy=autonomy):
+                        flow = Flow(level, autonomy).finish_spec() if phase == "spec" else coding_flow(level, autonomy)
                         if phase == "code":
                             flow.code_output()
                         flow.start_review(phase)
@@ -118,7 +134,7 @@ class RecoveryAndReviewTests(unittest.TestCase):
             for level in ("basic", "standard", "maximum"):
                 for followup in (False, True):
                     with self.subTest(phase=phase, level=level, followup=followup):
-                        flow = Flow(level, "within_scope_auto").finish_spec() if phase == "spec" else coding_flow(level, "within_scope_auto")
+                        flow = Flow(level, "guided").finish_spec() if phase == "spec" else coding_flow(level, "guided")
                         if phase == "code":
                             flow.code_output()
                         flow.start_review(phase)
@@ -317,7 +333,7 @@ class RecoveryAndReviewTests(unittest.TestCase):
         old_reviews = deepcopy(flow.reviews)
         old_contexts = deepcopy(flow.contexts)
         flow.override("/assurance_level", "standard")
-        feedback_id = feedback(flow)
+        feedback_id = flow.redirect("Clarify the task heading.", earliest="tasks")
         flow.start_spec_revision("User", "tasks")
         flow.checkpoint_commit = "c" * 40
         flow.spec_output("tasks", "editorial")
@@ -370,18 +386,18 @@ class RecoveryAndReviewTests(unittest.TestCase):
         self.assertEqual(state.next_action(), "obtain_final_user_acceptance")
         self.assertTrue(all(e["requestor"] == "Reviewer" for e in flow.log["history"][-4:-2]))
 
-    def test_all_user_code_repairs_need_disposition(self):
-        flow = coding_flow(policy="all_user")
+    def test_guided_ordinary_code_repairs_can_start_without_disposition(self):
+        flow = coding_flow(autonomy="guided")
         flow.code_output()
         flow.start_review("code")
         fid = "C-" + flow.contexts["Reviewer"]["trigger_event_id"] + "-1"
         flow.review_output("code", issues={"must_fix": [finding(fid)], "should_fix": [], "nit": []}, accepted="false")
-        self.assertEqual(replay(flow.log).next_action(), "obtain_findings_disposition")
+        self.assertEqual(replay(flow.log).next_action(), "start_coder_revision")
         flow.user_dispositions("code", [disposition(fid)])
         self.assertEqual(replay(flow.log).next_action(), "start_coder_revision")
 
     def test_standard_stops_before_third_completed_repair_pair(self):
-        flow = Flow(policy="within_scope_auto").finish_spec()
+        flow = Flow(autonomy="guided").finish_spec()
         flow.start_review("spec")
         fid = "S-" + flow.contexts["Architect"]["trigger_event_id"] + "-1"
         issues = {"must_fix": [finding(fid)], "should_fix": [], "nit": []}
@@ -399,7 +415,7 @@ class RecoveryAndReviewTests(unittest.TestCase):
         self.assertEqual(replay(flow.log).extra_cycles["spec"], 1)
 
     def test_maximum_stalled_loop_requires_user_direction(self):
-        flow = Flow("maximum", "within_scope_auto").finish_spec()
+        flow = Flow("maximum", "guided").finish_spec()
         flow.start_review("spec")
         fid = "S-" + flow.contexts["Architect"]["trigger_event_id"] + "-1"
         issues = {"must_fix": [finding(fid)], "should_fix": [], "nit": []}
@@ -432,7 +448,7 @@ class RecoveryAndReviewTests(unittest.TestCase):
     def test_model_direction_is_not_satisfied_by_unrelated_override(self):
         flow = Flow()
         failed_role(flow, category="model_unavailable")
-        flow.override("/review_disposition_policy", "all_user")
+        flow.override("/autonomy_level", "delegated")
         self.assertEqual(replay(flow.log).next_action(), "obtain_model_direction")
         flow.override("/capability/roles/planner", {"model": "accepted-other-model", "reasoning_effort": "high"})
         self.assertEqual(replay(flow.log).next_action(), "recover_invocation_or_output")
@@ -493,8 +509,8 @@ class RecoveryAndReviewTests(unittest.TestCase):
         flow.spec_output("requirements")
         event_id = feedback(flow)
         flow.override("/assurance_level", "basic")
-        flow.override("/review_disposition_policy", "all_user")
-        self.assertEqual(replay(flow.log).next_action(), "continue_planner_requirements")
+        flow.override("/autonomy_level", "delegated")
+        self.assertEqual(replay(flow.log).next_action(), "start_planner_reentry")
         flow.spec_output("requirements")
         flow.log["history"][-1]["spec_change_wrapper"]["causes"] = [reference(event_id)]
         state = replay(flow.log)
@@ -505,7 +521,7 @@ class RecoveryAndReviewTests(unittest.TestCase):
         for requestor in ("User", "Architect"):
             for interim_output in (False, True):
                 with self.subTest(requestor=requestor, interim_output=interim_output):
-                    flow = Flow(policy="within_scope_auto").finish_spec()
+                    flow = Flow(autonomy="guided").finish_spec()
                     flow.start_review("spec")
                     fid = "S-" + flow.contexts["Architect"]["trigger_event_id"] + "-1"
                     issues = {"must_fix": [finding(fid)], "should_fix": [], "nit": []}
@@ -514,7 +530,7 @@ class RecoveryAndReviewTests(unittest.TestCase):
                     pending_causes = []
                     if requestor == "User":
                         pending_causes.append(reference(feedback(flow)))
-                        self.assertEqual(replay(flow.log).next_action(), "start_planner_revision")
+                        self.assertEqual(replay(flow.log).next_action(), "start_planner_reentry")
                     flow.start_spec_revision(requestor)
                     context = deepcopy(flow.contexts["Planner"])
                     if interim_output:
@@ -526,14 +542,16 @@ class RecoveryAndReviewTests(unittest.TestCase):
                         pending_causes.append(reference(feedback(flow)))
                         state = replay(flow.log)
                         self.assertEqual(state.status, "spec_in_progress")
-                        self.assertEqual(state.next_action(), "continue_planner_requirements")
+                        self.assertEqual(state.next_action(), "start_planner_reentry" if interim_output or version > 1
+                                         else "recover_invocation_or_output")
                         self.assertEqual(state.starts["Planner"], context)
-                        self.assertFalse(state.user_revision_pending)
+                        self.assertIsNotNone(state.pending_reentry)
                         self.assertEqual(state.cycles["spec"], 0)
                         redundant = deepcopy(flow)
                         redundant.start_spec_revision(requestor)
-                        with self.assertRaisesRegex(ValidationError, "No spec revision is ready"):
-                            replay(redundant.log)
+                        if state.inflight:
+                            with self.assertRaisesRegex(ValidationError, "coherent yield"):
+                                replay(redundant.log)
                         flow.spec_output("requirements")
                         output = flow.log["history"][-1]
                         output["spec_change_wrapper"]["causes"] = pending_causes
@@ -577,7 +595,7 @@ class RecoveryAndReviewTests(unittest.TestCase):
         self.assertEqual(replay(flow.log).next_action(), "obtain_coding_authorization")
         self.assertEqual(replay(flow.log).status, "spec_approved")
         flow.start_coding()
-        with self.assertRaisesRegex(ValidationError, "explicit authorization"):
+        with self.assertRaisesRegex(ValidationError, "actual authorization"):
             replay(flow.log)
 
 
@@ -644,7 +662,7 @@ class RecoveryAndReviewTests(unittest.TestCase):
             invalid = deepcopy(flow.log)
             invalid["history"][-1]["details"]["uncertain_attempts"][0][field] = value
             with self.subTest(field=field), self.assertRaises(ValidationError):
-                replay(invalid)
+                replay(invalid, new=True)
         for mutation in ("missing_context", "duplicate_context", "unbounded", "wrong_kind"):
             invalid = deepcopy(flow.log)
             details = invalid["history"][-1]["details"]

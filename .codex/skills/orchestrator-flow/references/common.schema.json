@@ -18,12 +18,8 @@
         "maximum"
       ]
     },
-    "policy": {
-      "enum": [
-        "spec_user_code_auto",
-        "all_user",
-        "within_scope_auto"
-      ]
+    "autonomy": {
+      "enum": ["guided", "delegated", "proactive"]
     },
     "assignment": {
       "type": "object",
@@ -136,14 +132,13 @@
         "capability": {
           "$ref": "urn:orchestrator-flow:common#/$defs/capability"
         },
-        "review_disposition_policy": {
-          "$ref": "urn:orchestrator-flow:common#/$defs/policy"
+        "autonomy_level": {
+          "$ref": "urn:orchestrator-flow:common#/$defs/autonomy"
         }
       },
       "required": [
         "assurance_level",
-        "capability",
-        "review_disposition_policy"
+        "capability"
       ]
     },
     "branch": {

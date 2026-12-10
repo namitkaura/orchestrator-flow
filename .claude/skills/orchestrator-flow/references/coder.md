@@ -45,6 +45,10 @@ When phases apply, read `implementation-phases.md`. For an approved nonfinal pha
 
 If the pre-push checkpoint attempt refuses the trailers on your own unpushed commit, correct the trailers and amend that commit with the same scoped work. Validate it again before pushing. Use the existing recovery path for published history.
 
+## Adaptive continuation
+
+Investigate and fix ordinary implementation defects within authorized bounds. For a consequential gap or contradiction in the spec, return the concrete issue, evidence and affected work through existing coordination. Pause dependent work. If the user declines or defers reopening planning and the issue still blocks execution, report the blocker and its remaining `independent_task_ids`. Continue authorized independent work while it is available. Preserve and coherently yield actual progress before Planner revises. When resumed, read the current tasks and relevant Revision History. Reconcile earlier checks, dispositions and partial work against their original plan with help from Git. A reused number cannot transfer an exception. Supply a cumulative return and repeat affected verification as required.
+
 ## Standalone use
 
 Direct user invocation remains supported. Run `python3 <skill-dir>/scripts/check_claude_code.py` first and continue only when it reports `Claude Code: supported` and `Runtime venv: ok`: stop on `too_old` or a venv problem, and when the version is `unknown`, ask the user (as a subagent, tell your caller) before continuing; the skill directory is normally `~/.claude/skills/orchestrator-flow`. Asked for by name from another session, you run as a subagent and return questions to the caller. Started as the session with `claude --agent flow-coder`, ask the user directly. Obtain missing approved-spec/task context and follow the user's authorized scope and selected assurance. Return evidence and limitations without manufacturing orchestration approvals.

@@ -259,8 +259,7 @@ class CheckpointTests(unittest.TestCase):
         from validate_orchestrator_artifacts import validate_workspace
         content = self.published_coding()
         self.checkpoint(first=13)
-        request = self.flow.add("user-change-requested", "Orchestrator", "User", "spec_changes_requested", details={
-            "request": "Add the agreed follow-up verification.", "earliest_artifact": "tasks", "references": []})
+        request = self.flow.redirect("Add the agreed follow-up verification.", earliest="tasks")
         self.flow.start_spec_revision("User", "tasks")
         self.checkpoint(first=14)
         revised = content.replace("Content version: 1", "Content version: 2").replace(

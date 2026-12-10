@@ -59,7 +59,7 @@ class RelocationProtocolTests(unittest.TestCase):
         self.assertEqual(resume_action(flow.log, {"delivery": "delivered"})["action"], "finish_final_checkpoint_then_squash_message")
 
     def test_relocation_preserves_ready_spec_and_rejects_older_reader(self):
-        flow = Flow().finish_spec()
+        flow = Flow(version="2.0.0").finish_spec()
         relocate(flow)
         state = replay(flow.log)
         self.assertTrue(state.spec_ready())
@@ -101,8 +101,7 @@ class RelocationGitTests(unittest.TestCase):
         self.flow.spec_output("requirements")
         self.checkpoint(first=2)
         self.git("push", "origin", "HEAD:refs/heads/feature/example")
-        feedback = self.flow.add("user-change-requested", "Orchestrator", "User", "spec_in_progress", details={
-            "request": "Move the existing requirements only.", "earliest_artifact": "requirements", "references": []})
+        feedback = self.flow.redirect("Move the existing requirements only.", earliest="requirements")
         self.checkpoint(first=3)
         previous = deepcopy(self.flow.log)
         old = relocate(self.flow)
@@ -124,7 +123,7 @@ class RelocationGitTests(unittest.TestCase):
         validate_workspace(state, self.repo)
         self.assertEqual(state.artifacts["requirements"]["version"], 1)
         self.assertEqual(self.flow.log["history"][:3], previous["history"])
-        self.assertIsNone(state.feedback_ref)
+        self.assertIsNone(state.pending_reentry)
         self.flow.approve("requirements")
         self.assertEqual(replay(self.flow.log).approvals["requirements"]["version"], 1)
 

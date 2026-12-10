@@ -1,6 +1,6 @@
 # Bug: [Short descriptive title of the bug]
 
-Template version: 2
+Template version: 3
 
 ## Authoring Guidance — Remove from the Completed Bug Report
 
@@ -12,6 +12,7 @@ This template defines a standalone bug report for Orchestrator Flow planning. A 
 - Separate reported or directly observed behavior from suspected causes, hypotheses, and proposed fixes. Do not claim that reproduction or validation was performed unless it was.
 - Preserve significant input exactly, including emoji, Unicode characters, whitespace, punctuation, casing, and encoding. Use fenced blocks where formatting matters; identify code points or escaped forms if visual appearance alone is ambiguous and the information is known.
 - Include a nearby successful case when it helps isolate the failure. Do not require one when none is known.
+- Explain the intended outcome as well as the incorrect behavior. Where not self-evident, explain why the expected correction, preservation boundary or constraint matters to the user or consuming system, so agents can distinguish a real fix from a symptom-only change and make sound implementation choices. Keep the rationale next to the affected behavior; an obvious bug needs no elaborate justification.
 - State relevant behavior the fix must preserve. Do not turn a bounded correction into an unrequested redesign or general hardening project.
 - Include environment, affected versions, frequency, logs, or screenshots when relevant and available. They are not mandatory sections. Use safe excerpts and references rather than dumping entire logs or exposing secrets and unrelated personal data.
 - Do not add workflow status, approval metadata, or Git checkpoint metadata to the completed report. An affected build or commit may be cited as evidence when it helps identify the failure. The template's integer version identifies its authoring contract, advances independently of the proposal template, and is separate from the workflow's semantic version.
@@ -51,7 +52,7 @@ Include as applicable:
 
 ## Expected Behaviour
 
-[Describe the correct observable result for the failing example. Explain the basis for that expectation: an existing requirement, documented behavior, a known regression baseline, or the user's explicit intended behavior.]
+[Describe the correct observable result for the failing example. Explain the basis for that expectation: an existing requirement, documented behavior, a known regression baseline, or the user's explicit intended behavior. Where not obvious, explain why the result and any consequential preservation constraints matter, so the correction addresses the underlying intent rather than merely reproducing a preferred output. Do not invent a diagnosis or require a particular fix unless established.]
 
 Also identify, where relevant:
 

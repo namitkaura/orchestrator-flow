@@ -1,5 +1,6 @@
 {
   "assurance_level": "standard",
+  "autonomy_level": "delegated",
   "capability_defaults": {
     "claude-code": {
       "planner": {

@@ -40,7 +40,7 @@ class VersionAndProviderTests(unittest.TestCase):
         self.assertNotIn("version_action", pending)
         ready = resume_action(old, {"delivery": "delivered"}, reader_version="2.2.0")
         self.assertEqual(ready["version_action"], "advance_workflow_version")
-        active = resume_action(Flow().log, {"delivery": "delivered", "invocation": "running"}, reader_version="2.2.0")
+        active = resume_action(Flow(version="2.0.0").log, {"delivery": "delivered", "invocation": "running"}, reader_version="2.2.0")
         self.assertNotIn("version_action", active)
         new = prepare_version_advance(old, "2.2.0")
         self.assertEqual(old, before)
@@ -52,7 +52,7 @@ class VersionAndProviderTests(unittest.TestCase):
             prepare_version_advance(new, "2.1.3")
 
     def test_advancement_from_v22_preserves_accepted_review_and_approvals(self):
-        flow = Flow().finish_spec()
+        flow = Flow(version="2.0.0").finish_spec()
         flow.review("spec")
         old = prepare_version_advance(flow.log, "2.2.0")
         original = replay(old, reader_version="2.2.0")
@@ -69,7 +69,7 @@ class VersionAndProviderTests(unittest.TestCase):
             prepare_version_advance(new, "2.2.0")
 
     def test_transition_history_rejects_unrecorded_forward_downgrade_wrong_origin_and_rewrite(self):
-        old = Flow().log
+        old = Flow(version="2.0.0").log
         current = prepare_version_advance(old, "2.2.0")
         later = prepare_version_advance(current, "2.2.1")
         self.assertEqual(replay(later, reader_version="2.2.1", previous=current).version, "2.2.1")
@@ -86,7 +86,7 @@ class VersionAndProviderTests(unittest.TestCase):
                 replay(log, reader_version="2.2.1", previous=previous)
 
     def test_explicit_guest_and_host_relative_helper_survive_accepted_host_switch(self):
-        flow = Flow()
+        flow = Flow(version="2.0.0")
         flow.spec_output("requirements")
         flow.log = prepare_version_advance(flow.log, "2.2.0")
         guest = {"provider": "claude-code", "model": "haiku", "reasoning_effort": "medium"}

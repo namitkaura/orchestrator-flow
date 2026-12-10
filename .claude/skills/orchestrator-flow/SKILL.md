@@ -1,6 +1,6 @@
 ---
 name: orchestrator-flow
-description: Coordinate a completed proposal, bug report or request through Planner, Architect, Coder and Reviewer with explicit assurance, approvals, an append-only task log and feature-branch checkpoints. Started only by the user with /orchestrator-flow.
+description: Coordinate a completed proposal, bug report or request through Planner, Architect, Coder and Reviewer with explicit Assurance and Autonomy, an append-only task log and feature-branch checkpoints. Started only by the user with /orchestrator-flow.
 argument-hint: "<completed proposal or bug-report path, or a request>"
 disable-model-invocation: true
 allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/check_claude_code.py)

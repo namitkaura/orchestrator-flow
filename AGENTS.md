@@ -57,6 +57,8 @@ There is no package build or general application test suite in this repository. 
 
 - `git diff --check`
 - `python3 .codex/skills/orchestrator-flow/scripts/validate_orchestrator_artifacts.py task-log <path-to-task_log.json>`
+- `python3 .codex/skills/orchestrator-flow/scripts/validate_orchestrator_artifacts.py task-log <path-to-new-task_log.json> --new`
+- `python3 .codex/skills/orchestrator-flow/scripts/validate_orchestrator_artifacts.py append-entry - --log <path-to-task_log.json> [--workspace <consumer-root>]` (entry JSON on stdin)
 - `python3 .codex/skills/orchestrator-flow/scripts/validate_orchestrator_artifacts.py spec-change-wrapper <path>`
 - `python3 .codex/skills/orchestrator-flow/scripts/validate_orchestrator_artifacts.py spec-review-wrapper <path>`
 - `python3 .codex/skills/orchestrator-flow/scripts/validate_orchestrator_artifacts.py change-wrapper <path>`

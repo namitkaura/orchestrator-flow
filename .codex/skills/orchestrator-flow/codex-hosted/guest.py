@@ -17,7 +17,7 @@ from codex_app_server import AppServerExitUnconfirmed
 from guest_native import claude_command, codex_helper, emit, models_differ, native_turn, signed_in
 from validate_orchestrator_artifacts import prepare_handoff, read_json, record_handoff
 from workflow_artifacts import ValidationError, require
-from workflow_protocol import replay
+from workflow_protocol import activation_entry, replay
 
 LEADS = ("Planner", "Architect", "Coder", "Reviewer")
 HELPERS = {"runner": "helpers", "explorer": "exploration_helpers"}
@@ -115,12 +115,10 @@ def handback(log_path, invocation, capture, wrapper):
 def authorize(state, invocation):
     if invocation["role"] == "Coder":
         start = state.starts.get("Coder", {})
-        authorization = state.authorizations.get(state.coding_authorization, {})
         require(invocation["trigger_event_id"] == start.get("trigger_event_id")
                 and state.status in {"coding_in_progress", "blocked"}
-                and authorization.get("kind") == "coding" and authorization.get("decision") == "granted"
-                and authorization.get("scope_epoch") == state.scope_epoch,
-                "Coder needs current explicit coding authorization for this assignment.")
+                and state.coding_basis(),
+                "Coder needs current coding authorization for this assignment.")
 
 
 def stop_helper(scratch):
@@ -133,6 +131,7 @@ def stop_helper(scratch):
 
 
 def prompt(state, invocation, routes, log_path, skill, python, context, helper):
+    start = activation_entry(state.log["history"], invocation["trigger_event_id"]) or {}
     return f"""This is an Orchestrator Flow assignment from a Codex host. Load the applicable native role
 and assurance references from {skill} and follow the consumer's project instructions.
 Run Claude workflow scripts with {python}. Use native tools. Publish producer checkpoints with
@@ -143,7 +142,7 @@ expand the approved scope. Ask the Orchestrator if an operation needs new user a
 Feature: {state.log['feature']}. Invocation: {json.dumps(invocation)}.
 Authoritative log: {log_path}. Branch and baseline: {json.dumps(state.log['branch_context'])}.
 Artifacts: {json.dumps(state.artifacts)}. Approval bases: {json.dumps(state.approvals)}.
-Active start: {json.dumps(state.entries.get(invocation['trigger_event_id'], {}).get('details', {}))}.
+Active start: {json.dumps(start.get('details', {}))}.
 Helper routes at launch: {json.dumps(routes)}. Apply any accepted helper updates the Orchestrator sends to subsequent calls.
 For a helper assigned Claude, use native Agent with the accepted model and effort and the
 appropriate flow-runner or flow-explorer agent. For a helper assigned Codex, use the

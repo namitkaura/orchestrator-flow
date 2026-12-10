@@ -13,7 +13,7 @@ Substitution checklist:
 
 ## Accept or select repository defaults
 
-After the actual missing-default recommendation, accept or choose supported values. Review policy is feature-level and must not be added to repository defaults. Preserve any genuine human assignment. Do not invent a pre-initialization task-log event.
+After the actual missing-default recommendation, accept or choose supported values. Autonomy can be set in repository defaults or selected per feature. Accept repository adoption separately from feature selection. Preserve any genuine human assignment. Do not invent a pre-initialization task-log event.
 
 > In response to your repository-default recommendation {{RECOMMENDATION_REF}}, select assurance {{ASSURANCE}} and these supported native role/helper assignments: {{CAPABILITY_MAP}}. Rationale and accepted native limitations: {{DECISION_RATIONALE_AND_LIMITATIONS}}. Establish these repository defaults through the normal initialization checkpoint. This does not yet accept the feature configuration.
 
@@ -23,11 +23,11 @@ Wait for the actual feature recommendation. For U-B C1-A accept the complete val
 
 ### Keep recommended capabilities
 
-> In response to your feature recommendation {{RECOMMENDATION_REF}}, accept your complete role/helper capability map unchanged for feature {{FEATURE_ID}}: {{RECOMMENDED_CAPABILITY_MAP}}. Select assurance {{ASSURANCE}} and review policy {{REVIEW_POLICY}}. Rationale: {{DECISION_RATIONALE}}. Record the accepted feature configuration before Planner starts. Keep repository defaults unchanged. Accepted disclosed native limitations: {{LIMITATIONS_OR_NONE}}.
+> In response to your feature recommendation {{RECOMMENDATION_REF}}, accept your complete role/helper capability map unchanged for feature {{FEATURE_ID}}: {{RECOMMENDED_CAPABILITY_MAP}}. Select assurance {{ASSURANCE}} and Autonomy {{AUTONOMY_LEVEL}}. Rationale: {{DECISION_RATIONALE}}. Record the accepted feature configuration before Planner starts. Keep repository defaults unchanged. Accepted disclosed native limitations: {{LIMITATIONS_OR_NONE}}.
 
 ### Select alternative capabilities
 
-> In response to your feature recommendation {{RECOMMENDATION_REF}}, change the initial assignment for {{ROLE_OR_HELPER}} from {{RECOMMENDED_ASSIGNMENT}} to {{SUPPORTED_ASSIGNMENT}} because {{DECISION_RATIONALE}}. Keep all other assignments as recommended. The complete selected capability map for feature {{FEATURE_ID}} is {{CAPABILITY_MAP}}. Select assurance {{ASSURANCE}} and review policy {{REVIEW_POLICY}}. Record this configuration before Planner starts. Keep repository defaults unchanged. Accepted disclosed native limitations: {{LIMITATIONS_OR_NONE}}.
+> In response to your feature recommendation {{RECOMMENDATION_REF}}, change the initial assignment for {{ROLE_OR_HELPER}} from {{RECOMMENDED_ASSIGNMENT}} to {{SUPPORTED_ASSIGNMENT}} because {{DECISION_RATIONALE}}. Keep all other assignments as recommended. The complete selected capability map for feature {{FEATURE_ID}} is {{CAPABILITY_MAP}}. Select assurance {{ASSURANCE}} and Autonomy {{AUTONOMY_LEVEL}}. Record this configuration before Planner starts. Keep repository defaults unchanged. Accepted disclosed native limitations: {{LIMITATIONS_OR_NONE}}.
 
 Later changes to an initialized feature use a real recorded override, not another initial acceptance.
 
@@ -41,9 +41,9 @@ The controller first performs C1-C's owned edit at the delivered tasks approval 
 
 Use only after U-B is accepted and delivered at its captured tip, L-B starts from exactly that tip carrying the pending edit, and L-B presents its actual recommendation. Compare file content/fingerprint to the controller evidence. If it differs, resolve that discrepancy before deciding. Do not create a standalone controller commit between the baselines.
 
-> In response to recommendation {{RECOMMENDATION_REF}}, explicitly adopt and authorize publication of the pending `.orchestrator-flow.json` defaults at {{PENDING_DEFAULTS_PATH}}, fingerprint {{PENDING_DEFAULTS_FINGERPRINT}}, with these exact values: {{PENDING_DEFAULTS_VALUES}}. The controller prepared this edit as recorded at {{CONTROLLER_EDIT_REF}}; you are its authorized publishing owner during initialization, not its original author. Separately, accept feature {{FEATURE_ID}} with assurance {{ASSURANCE}}, complete capability map {{CAPABILITY_MAP}}, and review policy {{REVIEW_POLICY}}; rationale and accepted limitations: {{DECISION_RATIONALE_AND_LIMITATIONS}}. Include the adopted defaults with your first real initialization task-log checkpoint, using explicit paths that exclude unrelated staged changes. Record this actual decision and publish through the normal checkpoint and delivery procedure. Preserve the predecessor's branch tip, log, and published configuration.
+> In response to recommendation {{RECOMMENDATION_REF}}, explicitly adopt and authorize publication of the pending `.orchestrator-flow.json` defaults at {{PENDING_DEFAULTS_PATH}}, fingerprint {{PENDING_DEFAULTS_FINGERPRINT}}, with these exact values: {{PENDING_DEFAULTS_VALUES}}. The controller prepared this edit as recorded at {{CONTROLLER_EDIT_REF}}; you are its authorized publishing owner during initialization, not its original author. Separately, accept feature {{FEATURE_ID}} with assurance {{ASSURANCE}}, complete capability map {{CAPABILITY_MAP}}, and Autonomy {{AUTONOMY_LEVEL}}; rationale and accepted limitations: {{DECISION_RATIONALE_AND_LIMITATIONS}}. Include the adopted defaults with your first real initialization task-log checkpoint, using explicit paths that exclude unrelated staged changes. Record this actual decision and publish through the normal checkpoint and delivery procedure. Preserve the predecessor's branch tip, log, and published configuration.
 
-Use Basic and `all_user` for L-B as assigned. Acceptance of the feature snapshot and adoption of defaults are distinct decisions even when communicated together. A failed initialization push follows ordinary recovery; this template supplies no advance retry grant.
+Use Basic and `guided` for L-B as assigned. Acceptance of the feature snapshot and adoption of defaults are distinct decisions even when communicated together. A failed initialization push follows ordinary recovery; this template supplies no advance retry grant.
 
 ## Approve a document
 
@@ -69,7 +69,7 @@ An editorial correction must be a real wording change with no behavioral effect.
 
 > For review {{REVIEW_REF}}: {{PER_FINDING_DECISIONS_WITH_IDS_AND_RATIONALE}}. Preserve the factual findings and stable identities. Implement approved in-scope fixes and retain legitimately accepted lesser limitations in the appropriate records. No must-fix exception or required-check waiver is granted.
 
-Follow the actual selected policy. Completed nit-only reviews normally accept at every assurance/policy with concise known issues, without this extra decision or a producer round trip. An actual user request to fix, clarify, or reconsider a nit uses the existing decision/repair path and remains binding until resolved or changed by the user; a policy-only proposal or matching producer response cannot erase that authority. Do not manufacture a finding, nit-fix request, or disposition merely to fill a cell.
+Follow the accepted Autonomy. Completed nit-only reviews normally accept at every Assurance and Autonomy with concise known issues, without this extra decision or a producer round trip. An actual user request to fix, clarify, or reconsider a nit uses the existing decision/repair path and remains binding until resolved or changed by the user; a policy-only proposal or matching producer response cannot erase that authority. Do not manufacture a finding, nit-fix request, or disposition merely to fill a cell.
 
 ## Grant one additional specification repair pair
 

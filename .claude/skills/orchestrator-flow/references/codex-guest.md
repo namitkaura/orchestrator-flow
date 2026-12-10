@@ -10,7 +10,7 @@ Use `scripts/codex_guest.py` when an accepted lead assignment resolves to the `c
 
 ## Launch
 
-Record the role's start event and deliver the log checkpoint as for any lead. Then pass UTF-8 request JSON with the logical `invocation` (`role`, `trigger_event_id`, `attempt`) and `context`: the goal, governing decisions, artifact and output references, and bounded evidence the role needs. For a continuing assignment, include the `resume` handle from the previous launch, or `{"feature", "role", "trigger_event_id", "thread"}` with the recorded `context_id` as `thread`.
+Record the role's start event and deliver the log checkpoint as for any lead. Then pass UTF-8 request JSON with the logical `invocation` (`role`, `trigger_event_id`, `attempt`) and `context`: the goal, governing decisions, artifact and output references, and bounded evidence the role needs. For a continuing assignment, pass the launcher's returned `resume` object unchanged. If the handle is missing, confirm the native thread before using a role-reported `context_id` to reconstruct it.
 
 ```text
 <skill-python> <skill-dir>/scripts/codex_guest.py run --workspace <consumer-root> --log <task-log-ref> --request <request.json|-> --stop-file <unused-path> --steer-file <unused-path>
@@ -44,7 +44,7 @@ When the notice arrives, record the actual return from the launcher's output:
 
 The recorder reads the last outcome event's `wrapper` unchanged. A Coder coordination report records as `coding-updated`. Workspace validation refuses an artifact return whose checkpoint is not delivered. Captured, validated and delivered are three separate facts. Recover undelivered work through `workflow-recovery.md`, then record the same return. Never copy the wrapper from the output by hand.
 
-The thread ID is the guest's `context_id`. Continue Planner after each approval, Coder for repairs, and Architect or Reviewer for follow-up reviews by launching again with the `resume` handle and the next context. The same thread keeps its context; the launcher applies the current accepted model and effort. Native Codex thread handles are temporary execution handles, never workflow state.
+The thread ID is the guest's `context_id`. Continue Planner after an applicable Guided approval or a needed decision, Coder for repairs, and Architect or Reviewer for follow-up reviews by launching again with the `resume` handle and the next context. The same thread keeps its context; the launcher applies the current accepted model and effort. Native Codex thread handles are temporary execution handles, never workflow state.
 
 ## Interaction and stop
 

@@ -7,6 +7,9 @@
     "assurance_level": {
       "$ref": "urn:orchestrator-flow:common#/$defs/assurance"
     },
+    "autonomy_level": {
+      "$ref": "urn:orchestrator-flow:common#/$defs/autonomy"
+    },
     "capability_defaults": {
       "type": "object",
       "additionalProperties": false,

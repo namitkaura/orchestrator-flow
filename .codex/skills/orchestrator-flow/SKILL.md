@@ -1,6 +1,6 @@
 ---
 name: orchestrator-flow
-description: Coordinate feature or bug delivery through Planner, Architect, Coder and Reviewer with explicit assurance, approvals, append-only history and feature-branch checkpoints. Use when the user requests the Orchestrator Flow workflow.
+description: Coordinate feature or bug delivery through Planner, Architect, Coder and Reviewer with explicit Assurance and Autonomy, append-only history and feature-branch checkpoints. Use when the user requests the Orchestrator Flow workflow.
 ---
 
 # Orchestrator Flow for Codex
@@ -31,7 +31,7 @@ Capabilities apply prospectively. Continue the same native context at coherent b
 
 Orchestrator owns user interaction, configuration, gates, log, known issues and recovery coordination. It uses metadata and structured returns, never product patches or spec/code/test bodies. Planner/Coder own their artifacts and publish natural checkpoints; Orchestrator publishes log decisions. Review roles are read-only. Helpers explore and execute checks, never intentionally edit or publish. Roles and helpers running checks report each check's actual exit code and preserve it when their shell would mask it; under PowerShell end the command with `; if ($?) { exit 0 } elseif ($LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 }`. Route questions through Orchestrator's native user-input mechanism; preserve context and bound handoffs.
 
-Ordinary Coder checkpoints require no wrapper or acknowledgement. Completion/repair returns are cumulative from the original assignment. Planner returns at draft/approval boundaries; its final tasks draft includes consolidation before tasks approval. Nits never independently block acceptance or require a producer response.
+Ordinary Coder checkpoints require no wrapper or acknowledgement. Completion/repair returns are cumulative from the original assignment. Planner returns at meaningful handoffs and applicable Guided gates. Delegated planning can use one consolidated return. Nits never independently block acceptance or require a producer response.
 
 ## Validation and delivery essentials
 

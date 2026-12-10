@@ -45,16 +45,16 @@ class ProtocolTests(unittest.TestCase):
         flow.log = pending
         request = feedback(flow)
         flow.approve("tasks")
-        flow.log["status"] = flow.log["history"][-1]["status"] = "spec_in_progress"
-        self.assertEqual(replay(flow.log).status, "spec_in_progress")
-        self.assertEqual(replay(flow.log).next_action(), "continue_planner_requirements")
+        self.assertEqual(replay(flow.log).status, "spec_ready")
+        self.assertEqual(replay(flow.log).next_action(), "start_planner_reentry")
+        flow.start_spec_revision("User")
         # A revised handoff must carry the actual decision, not reuse stale consolidation.
         flow.spec_output("requirements")
         flow.log["history"][-1]["spec_change_wrapper"]["causes"] = [reference(request)]
         self.assertEqual(replay(flow.log).next_action(), "obtain_requirements_approval")
 
-    def test_resume_uses_relevant_policy_and_assurance_at_planner_boundary(self):
-        for target, value in (("/assurance_level", "maximum"), ("/review_disposition_policy", "all_user")):
+    def test_resume_uses_relevant_autonomy_and_assurance_at_planner_boundary(self):
+        for target, value in (("/assurance_level", "maximum"), ("/autonomy_level", "guided")):
             with self.subTest(target=target):
                 flow = Flow("basic")
                 flow.spec_output("requirements")
@@ -167,14 +167,14 @@ class ProtocolTests(unittest.TestCase):
         if message:
             self.assertIn(message, str(caught.exception))
 
-    def test_complete_flows_at_each_assurance_and_policy(self):
+    def test_complete_flows_at_each_assurance_and_autonomy(self):
         for assurance in ("basic", "standard", "maximum"):
-            for policy in ("spec_user_code_auto", "all_user", "within_scope_auto"):
-                with self.subTest(assurance=assurance, policy=policy):
-                    flow = complete_flow(assurance, policy)
+            for autonomy in ("guided", "delegated", "proactive"):
+                with self.subTest(assurance=assurance, autonomy=autonomy):
+                    flow = complete_flow(assurance, autonomy)
                     state = replay(flow.log)
                     self.assertEqual(state.status, "implementation_complete")
-                    self.assertEqual(state.approvals["tasks"]["version"], 1)
+                    self.assertEqual(len(state.approvals), 3 if autonomy == "guided" else 0)
                     self.assertEqual(state.artifacts["tasks"]["version"], 1)
                     self.assertEqual(resume_action(flow.log, {"delivery": "delivered"})["action"], "finish_final_checkpoint_then_squash_message")
 
@@ -234,12 +234,15 @@ class ProtocolTests(unittest.TestCase):
         observed = {"delivery": "delivered", "unrecorded_output": output}
         self.assertEqual(resume_action(original, observed)["action"], "record_recovered_output")
         self.assertEqual(len(original["history"]), 1)
+        self.assertEqual(resume_action(flow.log, observed)["action"], "obtain_requirements_approval")
         with self.assertRaises(ValidationError):
-            resume_action(flow.log, observed)
+            resume_action(flow.log, {**observed, "unrecorded_output": {**output, "requestor": "Coder"}})
         before_approval = deepcopy(flow.log)
         flow.approve("requirements")
         approval = deepcopy(flow.log["history"][-1])
         self.assertEqual(resume_action(before_approval, {"delivery": "delivered", "unrecorded_approval": approval})["action"], "record_recovered_approval")
+        self.assertEqual(resume_action(before_approval, {**observed, "unrecorded_approval": approval})["action"],
+                         "record_recovered_approval")
         with self.assertRaisesRegex(ValidationError, "actual role return"):
             resume_action(before_approval, {"delivery": "delivered", "unrecorded_output": approval})
         approval["details"]["version"] += 1
@@ -248,6 +251,44 @@ class ProtocolTests(unittest.TestCase):
         for bad in ({"path": "saved-wrapper.json"}, {**output, "spec_change_wrapper": {"status": "done"}}):
             with self.assertRaises(ValidationError):
                 resume_action(original, {"delivery": "delivered", "unrecorded_output": bad})
+
+    def test_repeated_progress_uses_current_liveness_and_a_distinct_return_can_recur(self):
+        flow = Flow(autonomy="proactive").finish_spec()
+        flow.review("spec")
+        flow.start_coding()
+        flow.code_output(consolidated=False)
+        first = deepcopy(flow.log["history"][-1])
+        redelivery = {**first, "id": flow.next_id}
+        for liveness, expected in (("running", "recover_running_invocation"), ("paused", "continue_existing_role_context"),
+                                   ("unknown", "establish_invocation_liveness")):
+            with self.subTest(liveness=liveness):
+                observations = {"delivery": "delivered", "invocation": liveness, "unrecorded_output": redelivery}
+                self.assertEqual(resume_action(flow.log, observations)["action"], expected)
+
+        flow.code_output(consolidated=False)
+        flow.log["history"][-1]["details"]["summary"] = "A different check is now running."
+        observations = {"delivery": "delivered", "invocation": "running"}
+        self.assertEqual(resume_action(flow.log, {**observations, "unrecorded_output": first})["action"],
+                         "recover_running_invocation")
+        current_turn = {**first, "id": flow.next_id}
+        self.assertEqual(resume_action(flow.log, {**observations, "unrecorded_output": current_turn})["action"],
+                         "record_recovered_output")
+
+    def test_already_recorded_review_uses_the_current_coding_gate(self):
+        flow = Flow(autonomy="delegated").finish_spec()
+        flow.review("spec")
+        review = deepcopy(flow.log["history"][-1])
+        redelivery = {**review, "id": flow.next_id, "timestamp": "2026-10-01T00:00:00Z"}
+        observed = {"delivery": "delivered", "unrecorded_output": redelivery}
+        self.assertEqual(resume_action(flow.log, observed)["action"], "obtain_coding_authorization")
+        flow.authorize()
+        redelivery["id"] = flow.next_id
+        original = deepcopy(flow.log)
+        self.assertEqual(resume_action(flow.log, observed)["action"], "start_coder")
+        redelivery["timestamp"] = "invalid"
+        with self.assertRaises(ValidationError):
+            resume_action(flow.log, observed)
+        self.assertEqual(flow.log, original)
 
     def test_progress_preserves_planner_provenance_and_does_not_mutate_input(self):
         flow = Flow().finish_spec()
@@ -310,7 +351,7 @@ class ProtocolTests(unittest.TestCase):
         flow = Flow()
         flow.spec_output("requirements")
         flow.spec_output("design")
-        self.rejected(flow, "Approve requirements")
+        self.rejected(flow, "Establish requirements")
 
     def test_stale_approval_and_unrecorded_change_rejected(self):
         flow = Flow()
@@ -342,7 +383,7 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(state.config["capability"], capability)
         self.assertEqual(state.config["assurance_level"], "standard")
         flow.override("/assurance_level", "basic")
-        flow.override("/review_disposition_policy", "all_user")
+        flow.override("/autonomy_level", "guided")
         state = replay(flow.log)
         self.assertEqual(state.status, "spec_in_progress")
         self.assertEqual(state.next_action(), "obtain_requirements_approval")
@@ -369,12 +410,12 @@ class ProtocolTests(unittest.TestCase):
         flow.start_coding()
         self.assertEqual(replay(flow.log).status, "coding_in_progress")
 
-    def test_default_spec_disposition_gate_and_user_exception(self):
+    def test_spec_repair_and_user_exception(self):
         flow = Flow().finish_spec()
         flow.start_review("spec")
         fid = "S-" + flow.contexts["Architect"]["trigger_event_id"] + "-1"
         flow.review_output("spec", issues={"must_fix": [finding(fid)], "should_fix": [], "nit": []}, accepted="false")
-        self.assertEqual(replay(flow.log).next_action(), "obtain_findings_disposition")
+        self.assertEqual(replay(flow.log).next_action(), "start_planner_revision")
         flow.user_dispositions("spec", [disposition(fid, "accept_limitation")], accepted="true")
         state = replay(flow.log)
         self.assertEqual(state.status, "spec_approved")
@@ -497,13 +538,17 @@ class ProtocolTests(unittest.TestCase):
         for writer, reader in ((None, "2.0.0"), ("1.0.0", "2.0.0"), ("2.1.0", "2.0.0"), ("3.0.0", "3.0.0")):
             with self.assertRaises(ValidationError):
                 check_compatibility(writer, reader)
-        self.assertEqual(replay(complete_flow().log, reader_version="2.1.0").status, "implementation_complete")
+        legacy = complete_flow().log
+        legacy["workflow_version"] = "2.0.0"
+        self.assertEqual(replay(legacy, reader_version="2.1.0").status, "implementation_complete")
 
-    def test_repository_config_excludes_policy_and_requires_complete_roles(self):
+    def test_repository_config_accepts_optional_autonomy_and_rejects_invalid_values(self):
         flow = Flow()
         config = {"assurance_level": "basic", "capability_defaults": {"codex": flow.log["capability"]["roles"]}}
         validate_shape("repository-config", config)
-        config["review_disposition_policy"] = "all_user"
+        config["autonomy_level"] = "delegated"
+        validate_shape("repository-config", config)
+        config["autonomy_level"] = "automatic"
         with self.assertRaises(ValidationError):
             validate_shape("repository-config", config)
 
@@ -524,7 +569,7 @@ class ProtocolTests(unittest.TestCase):
             else:
                 del flow.log["workflow_version"]
             with self.subTest(defect=defect), self.assertRaises(ValidationError):
-                replay(flow.log)
+                replay(flow.log, new=True)
 
 
 if __name__ == "__main__":

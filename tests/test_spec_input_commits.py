@@ -53,9 +53,7 @@ class SpecInputTests(unittest.TestCase):
         return entry
 
     def request_change(self):
-        status = "spec_in_progress" if self.flow.log["status"] == "spec_in_progress" else "spec_changes_requested"
-        return self.flow.add("user-change-requested", "Orchestrator", "User", status, details={
-            "request": "Revise Requirements for the proposed follow-up.", "earliest_artifact": "requirements", "references": []})
+        return self.flow.redirect("Revise Requirements for the proposed follow-up.", earliest="requirements")
 
     def candidate(self):
         validate_workspace(replay(self.flow.log), self.repo)
@@ -110,6 +108,16 @@ class SpecInputTests(unittest.TestCase):
         self.artifact_checkpoint()
         with self.assertRaisesRegex(ValidationError, last):
             record_push_attempt(self.repo, self.flow.log)
+
+    def test_historical_external_grant_ignores_unknown_limit_fields(self):
+        self.checkpoint()
+        external = self.add_input()
+        grant = self.decide(external)
+        grant["details"]["limits"]["obsolete"] = {"event_id": "999", "kind": "authorization"}
+        self.checkpoint(first=int(grant["id"]))
+        self.push()
+        self.candidate()
+        self.assertEqual(inspect_delivery(self.repo, self.flow.log)["delivery"], "delivered")
 
     def test_missing_malformed_and_superseded_authority(self):
         self.checkpoint()
@@ -394,6 +402,7 @@ class SpecInputTests(unittest.TestCase):
                    "attempts": [], "evidence": ["Stage A completed."], "depends_on": ["user direction"],
                    "independent_task_ids": [], "required_authorization": "User must select a method within the A2 budget."}
         self.flow.code_output(consolidated=False, blockers=[blocker])
+        self.flow.log["history"][-1]["details"]["yielded"] = True
         self.flow.log["history"][-1]["details"]["task_progress"].append(
             {"task_id": "2", "status": "pending", "evidence": "Await scope.", "disposition_ref": None})
         self.checkpoint(first=blocked_id)
@@ -417,8 +426,8 @@ class SpecInputTests(unittest.TestCase):
         record_push_attempt(self.repo, self.flow.log)
         self.push()
         state = replay(self.flow.log, previous=before)
-        self.assertEqual(resume_action(self.flow.log, inspect_delivery(self.repo, self.flow.log))["action"], "start_planner_revision")
-        self.assertEqual(state.earliest_artifact, "requirements")
+        self.assertEqual(resume_action(self.flow.log, inspect_delivery(self.repo, self.flow.log))["action"], "start_planner_reentry")
+        self.assertEqual(state.pending_reentry["details"]["earliest_artifact"], "requirements")
         self.assertEqual(state.approvals, approvals)
         self.assertEqual(self.flow.log["workflow_version"], "2.1.1")
         self.assertEqual(self.flow.log["history"][:len(before["history"])], before["history"])
