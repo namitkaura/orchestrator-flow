@@ -234,12 +234,15 @@ class ProtocolTests(unittest.TestCase):
         observed = {"delivery": "delivered", "unrecorded_output": output}
         self.assertEqual(resume_action(original, observed)["action"], "record_recovered_output")
         self.assertEqual(len(original["history"]), 1)
+        self.assertEqual(resume_action(flow.log, observed)["action"], "obtain_requirements_approval")
         with self.assertRaises(ValidationError):
-            resume_action(flow.log, observed)
+            resume_action(flow.log, {**observed, "unrecorded_output": {**output, "requestor": "Coder"}})
         before_approval = deepcopy(flow.log)
         flow.approve("requirements")
         approval = deepcopy(flow.log["history"][-1])
         self.assertEqual(resume_action(before_approval, {"delivery": "delivered", "unrecorded_approval": approval})["action"], "record_recovered_approval")
+        self.assertEqual(resume_action(before_approval, {**observed, "unrecorded_approval": approval})["action"],
+                         "record_recovered_approval")
         with self.assertRaisesRegex(ValidationError, "actual role return"):
             resume_action(before_approval, {"delivery": "delivered", "unrecorded_output": approval})
         approval["details"]["version"] += 1
@@ -248,6 +251,44 @@ class ProtocolTests(unittest.TestCase):
         for bad in ({"path": "saved-wrapper.json"}, {**output, "spec_change_wrapper": {"status": "done"}}):
             with self.assertRaises(ValidationError):
                 resume_action(original, {"delivery": "delivered", "unrecorded_output": bad})
+
+    def test_repeated_progress_uses_current_liveness_and_a_distinct_return_can_recur(self):
+        flow = Flow(autonomy="proactive").finish_spec()
+        flow.review("spec")
+        flow.start_coding()
+        flow.code_output(consolidated=False)
+        first = deepcopy(flow.log["history"][-1])
+        redelivery = {**first, "id": flow.next_id}
+        for liveness, expected in (("running", "recover_running_invocation"), ("paused", "continue_existing_role_context"),
+                                   ("unknown", "establish_invocation_liveness")):
+            with self.subTest(liveness=liveness):
+                observations = {"delivery": "delivered", "invocation": liveness, "unrecorded_output": redelivery}
+                self.assertEqual(resume_action(flow.log, observations)["action"], expected)
+
+        flow.code_output(consolidated=False)
+        flow.log["history"][-1]["details"]["summary"] = "A different check is now running."
+        observations = {"delivery": "delivered", "invocation": "running"}
+        self.assertEqual(resume_action(flow.log, {**observations, "unrecorded_output": first})["action"],
+                         "recover_running_invocation")
+        current_turn = {**first, "id": flow.next_id}
+        self.assertEqual(resume_action(flow.log, {**observations, "unrecorded_output": current_turn})["action"],
+                         "record_recovered_output")
+
+    def test_already_recorded_review_uses_the_current_coding_gate(self):
+        flow = Flow(autonomy="delegated").finish_spec()
+        flow.review("spec")
+        review = deepcopy(flow.log["history"][-1])
+        redelivery = {**review, "id": flow.next_id, "timestamp": "2026-10-01T00:00:00Z"}
+        observed = {"delivery": "delivered", "unrecorded_output": redelivery}
+        self.assertEqual(resume_action(flow.log, observed)["action"], "obtain_coding_authorization")
+        flow.authorize()
+        redelivery["id"] = flow.next_id
+        original = deepcopy(flow.log)
+        self.assertEqual(resume_action(flow.log, observed)["action"], "start_coder")
+        redelivery["timestamp"] = "invalid"
+        with self.assertRaises(ValidationError):
+            resume_action(flow.log, observed)
+        self.assertEqual(flow.log, original)
 
     def test_progress_preserves_planner_provenance_and_does_not_mutate_input(self):
         flow = Flow().finish_spec()

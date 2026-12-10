@@ -1287,31 +1287,53 @@ def replay(raw_log, reader_version=None, previous=None, *, new=False):
     return state
 
 
+def recovered_output_action(state, output, workflow_action):
+    """Return None when the observed return is accounted for and ordinary recovery can continue."""
+    require(isinstance(output, dict) and output.get("event") in {*WRAPPERS, "coding-updated", "review-evidence-assessed"},
+            "Recovered output must be an actual role return, not a user decision or pointer")
+    history = state.raw_log["history"]
+    event_id = output.get("id")
+    if isinstance(event_id, str) and event_id in state.entries:
+        require(json_values_equal(output, history[int(event_id) - 1]), f"Recovered output conflicts with recorded event {event_id}")
+        return None
+
+    value = output.get(WRAPPERS.get(output["event"], "details"))
+    match = matching_return(history, value) if isinstance(value, dict) else None
+    recorded = state.entries.get(match)
+    if (recorded and not value.get("yielded") and event_id == str(len(history) + 1)
+            and all(output.get(key) == recorded[key] for key in ("event", "actor", "requestor", "status"))):
+        # A new ID and timestamp can wrap a return from a stage that has already finished.
+        validate_shape("task-log-entry", output)
+        return None
+
+    candidate = deepcopy(state.raw_log)
+    candidate["history"].append(output)
+    candidate["status"] = output.get("status")
+    replay(candidate, previous=state.raw_log)
+    if not match:
+        return "record_recovered_output"
+    if output["event"] == "coding-updated" and value.get("yielded"):
+        # An identical yield from a later native turn needs current liveness evidence.
+        return "establish_invocation_liveness" if workflow_action == "recover_invocation_or_output" else workflow_action
+    return None
+
+
 def resume_action(log, observations=None, reader_version=None):
     state = replay(log, reader_version)
     observations = observations or {}
     workflow_action = action = state.next_action()
     delivery = observations.get("delivery", "unknown")
     unpublished_redirect = delivery == "uncommitted" and state.pending_reentry and state.inflight
-    if delivery != "delivered" and not unpublished_redirect:
+    delivery_pending = delivery != "delivered" and not unpublished_redirect
+    output = observations.get("unrecorded_output")
+    output_action = None
+    if not delivery_pending and output is not None:
+        output_action = recovered_output_action(state, output, workflow_action)
+    if delivery_pending:
         action = {"failed": "obtain_checkpoint_recovery_direction", "uncommitted": "validate_and_commit_checkpoint",
                   "committed": "deliver_authorized_checkpoint", "uncertain": "obtain_checkpoint_outcome_direction"}.get(delivery, "reconcile_checkpoint_delivery")
-    elif observations.get("unrecorded_output") is not None:
-        output = observations["unrecorded_output"]
-        require(isinstance(output, dict) and output.get("event") in {*WRAPPERS, "coding-updated", "review-evidence-assessed"},
-                "Recovered output must be an actual role return, not a user decision or pointer")
-        candidate = deepcopy(log)
-        candidate["history"].append(output)
-        candidate["status"] = output.get("status")
-        replay(candidate, previous=log)
-        if (output["event"] == "coding-updated" and output["details"].get("yielded")
-                and matching_return(log["history"], output["details"])):
-            # The same payload can occur in a later native turn. Keep current
-            # ownership until the Orchestrator determines which turn it saw.
-            if workflow_action == "recover_invocation_or_output":
-                action = "establish_invocation_liveness"
-        else:
-            action = "record_recovered_output"
+    elif output_action is not None:
+        action = output_action
     elif observations.get("unrecorded_approval") is not None:
         approval = observations["unrecorded_approval"]
         require(isinstance(approval, dict) and approval.get("event") in {
@@ -1337,7 +1359,7 @@ def resume_action(log, observations=None, reader_version=None):
     version = reader_version or workflow_version()
     advance = (delivery == "delivered" and version_tuple(version) >= (2, 2, 0)
             and version_tuple(version) > version_tuple(state.version)
-            and not any(observations.get(key) for key in ("unrecorded_output", "unrecorded_approval", "artifact_handoff_pending"))
+            and output_action is None and not observations.get("unrecorded_approval") and not observations.get("artifact_handoff_pending")
             and (not state.inflight or observations.get("invocation") in {"paused", "not_started"}))
     role = state.inflight or ({"spec_in_progress": "Planner", "coding_in_progress": "Coder", "blocked": "Coder"}.get(state.status))
     active = state.active_context(role) if role in state.starts else None
