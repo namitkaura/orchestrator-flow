@@ -470,16 +470,17 @@ Potential candidates include redundant validation and delivery checks, restricti
 
 - **Neutral source layout**, for example `src/shared/`, `src/claude/` and `src/codex/` (names to be decided). Shared runtime scripts, schemas, `requirements.txt`, `VERSION` and templates exist once.
 - **A small installer** (for example `install.py`) builds each bundle and atomically replaces the installed folder, leaving no stale files. It records the source commit and version in the installed bundle. Plugin or marketplace packaging is optional and can come later. If adopted, verify each host's naming of packaged skills and agents, including the `flow-*` delegation names.
+- **Project-local test installation.** Prefer the same installer with an optional project root or destination (exact interface to be decided), in addition to normal user-level installation. Install the candidate's native skills, agents and resources into the disposable test project's `.codex/` and/or `.claude/` directories as applicable. Native tests exercise the actual built bundles and installation path without replacing the stable user-level installation or affecting ongoing self-hosted development. Establish and verify that the hosts select the intended candidate, including guest delegation across providers; do not assume project-local discovery precedence or silently fall back to the installed release. Keep installation destinations separate from the mutable workflow source being developed.
 - **Installed bundles remain self-contained:** no access outside the bundle and no cross-integration runtime imports. Copying at install time preserves the purpose of the current AGENTS.md resource policy while retiring its symlink mechanism.
 - **Role contracts remain platform-specific.** Each platform keeps its own native instructions; packaging removes duplication of runtime files only.
-- **Startup guard:** Claude's startup check and Codex's skill startup refuse to run when the active skill directory lies inside the repository being changed.
+- **Startup guard:** Claude's startup check and Codex's skill startup prevent self-hosted development from executing mutable workflow source in the repository being changed. Distinguish that unsafe arrangement from a deliberately installed project-local test bundle; do not reject the latter merely because its skill directory is inside a disposable consumer repository. Test the actual source/bundle isolation rather than rely on installation location alone.
 - **Copilot and Cursor remain deferred** (#15). The structure leaves room for them.
 
 **Consequential changes:**
 
 - AGENTS.md (layout, installation policy, parity and resource-link rules, validation commands) and the README installation instructions.
 - The parity test is replaced by a built-bundle content check, and the symlink resource tests by installed-resource checks.
-- Native harnesses and live kits run against a bundle built in a temporary location.
+- Native harnesses and live kits use the installer to build and install the candidate in an isolated test location, normally a disposable consumer project's native directories. The installed release continues to orchestrate self-hosted development.
 - Embedded `.codex/skills/...` and `.claude/...` paths in the documentation are updated.
 - #15's "preserve the canonical VERSION/template symlink and repository installation policy" bullet is revised.
 
@@ -498,8 +499,8 @@ Potential candidates include redundant validation and delivery checks, restricti
 - The built bundles contain exactly the canonical shared files.
 - An installed bundle works from a foreign working directory.
 - A reinstall removes stale files.
-- The startup guard fires for a skill inside the repository being changed.
-- Native harnesses pass against a built bundle.
+- The startup guard rejects execution from mutable workflow source during self-hosted development but permits a deliberately installed project-local test bundle.
+- Native harnesses pass against a built bundle installed locally for a disposable consumer. Verify the selected bundle's version/source in both native hosts and guest routes; the stable user-level installation remains unchanged.
 - Installation works on Windows without symlink privileges.
 
 ## 2. Compatibility, architecture and testing considerations
